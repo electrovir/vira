@@ -16,6 +16,7 @@ import {
     nothing,
     onDomCreated,
     testId,
+    unsafeCSS,
 } from 'element-vir';
 import {themeDefaultKey} from 'theme-vir/dist/color-theme/color-theme.js';
 import {type ViraIconSvg} from '../icons/icon-svg.js';
@@ -254,6 +255,16 @@ export const ViraDropdown = defineViraElement<
                 cursor: text;
             }
 
+            /** Hovering doesn't focus menu items while typing (see init), so highlight here. */
+            ${ViraPopoverTrigger}:has(.search-input:focus)
+                ${ViraMenuItem}.${unsafeCSS(
+                ViraMenuItem.hostClasses['vira-menu-item-enabled'],
+            )}.${unsafeCSS(
+                ViraMenuItem.hostClasses['vira-menu-item-default-styles'],
+            )}:hover:not(:active) {
+                background-color: ${viraFormCssVars['vira-form-selection-hover-color'].value};
+            }
+
             .dropdown-trigger:has(.search-input:focus-visible:not([disabled])) {
                 position: relative;
 
@@ -485,10 +496,12 @@ export const ViraDropdown = defineViraElement<
             lastAppliedHasCustomContent: false,
             /** Stops watching the host for `vira-dropdown-custom-content` children. */
             cleanupObserver: undefined as undefined | (() => void),
+            removeHoverFocusBlockers: undefined as undefined | (() => void),
         };
     },
     init({state, updateState, host, slotNames}) {
         state.cleanupObserver?.();
+        state.removeHoverFocusBlockers?.();
 
         function updateHasCustomContent() {
             updateState({
@@ -508,16 +521,58 @@ export const ViraDropdown = defineViraElement<
         });
         updateHasCustomContent();
 
+        /**
+         * Menu items focus themselves on hover (both in `ViraMenuItem` and in device-navigation's
+         * `nav` directive) and blur on mouse leave, which moves focus out of the search input and
+         * hides its text cursor. While the search input is focused, this stops those hover events
+         * before they reach the menu items (capture phase on the shadow root runs first) and keeps
+         * mouse presses from focusing them.
+         */
+        function blockHoverFocus(event: Event) {
+            if (
+                !host.shadowRoot.activeElement?.classList.contains('search-input') ||
+                !event.composedPath().some((target) => target instanceof ViraMenuItem)
+            ) {
+                return;
+            } else if (event.type === 'mousedown') {
+                event.preventDefault();
+            } else {
+                event.stopPropagation();
+            }
+        }
+
+        const blockedEvents = [
+            'mouseenter',
+            'mousemove',
+            'mouseleave',
+            'mousedown',
+        ] as const;
+
+        blockedEvents.forEach((eventName) => {
+            host.shadowRoot.addEventListener(eventName, blockHoverFocus, {
+                capture: true,
+            });
+        });
+
         updateState({
             cleanupObserver() {
                 observer.disconnect();
+            },
+            removeHoverFocusBlockers() {
+                blockedEvents.forEach((eventName) => {
+                    host.shadowRoot.removeEventListener(eventName, blockHoverFocus, {
+                        capture: true,
+                    });
+                });
             },
         });
     },
     cleanup({state, updateState}) {
         state.cleanupObserver?.();
+        state.removeHoverFocusBlockers?.();
         updateState({
             cleanupObserver: undefined,
+            removeHoverFocusBlockers: undefined,
         });
     },
     render({state, inputs, dispatch, events, updateState, testIds, host, slotNames}) {

@@ -6,7 +6,7 @@ import {css, html, listen} from 'element-vir';
 import {renderMenuItemEntries} from '../../util/menu-helpers.js';
 import {ViraMenu} from './vira-menu.element.js';
 
-async function setupMenuTest(itemCount: number) {
+async function setupMenuTest(itemCount: number, zoom = 1) {
     const events = {
         wrapperClicks: 0,
     };
@@ -17,6 +17,7 @@ async function setupMenuTest(itemCount: number) {
                 display: flex;
                 flex-direction: column;
                 height: 200px;
+                zoom: ${zoom};
             `}
             ${listen('click', () => {
                 events.wrapperClicks++;
@@ -61,6 +62,21 @@ function isShown(element: Readonly<HTMLElement>) {
 describe(ViraMenu.tagName, () => {
     it('hides both arrows when nothing overflows', async () => {
         const {upArrow, downArrow} = await setupMenuTest(2);
+
+        assert.deepEquals(
+            [
+                isShown(upArrow),
+                isShown(downArrow),
+            ],
+            [
+                false,
+                false,
+            ],
+        );
+    });
+
+    it('hides both arrows when nothing overflows inside a zoomed ancestor', async () => {
+        const {upArrow, downArrow} = await setupMenuTest(2, 2);
 
         assert.deepEquals(
             [

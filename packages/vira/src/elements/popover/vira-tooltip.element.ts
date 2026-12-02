@@ -1,5 +1,4 @@
 import {type PartialWithUndefined} from '@augment-vir/common';
-import {colorCss} from '@electrovir/color';
 import {css, html} from 'element-vir';
 import {listenTo} from 'typed-event-target';
 import {viraFormCssVars} from '../../styles/form-styles.js';
@@ -77,7 +76,19 @@ export const ViraTooltip = defineViraElement<
             return !!inputs.allowMouseInteraction;
         },
     },
-    styles({hostClasses}) {
+    /**
+     * The tooltip is inserted beside its anchor, so it would otherwise inherit text styles from
+     * wherever that anchor sits (such as `white-space: pre` inside a code editor).
+     */
+    cssVars: {
+        'vira-tooltip-font-family': 'ui-sans-serif, system-ui, sans-serif',
+        'vira-tooltip-font-size': viraFormCssVars['vira-form-small-text-size'].value,
+        'vira-tooltip-foreground-color':
+            viraTheme.colors['vira-grey-behind-bg-highest-contrast'].foreground.value,
+        'vira-tooltip-background-color':
+            viraTheme.colors['vira-grey-behind-bg-highest-contrast'].background.value,
+    },
+    styles({hostClasses, cssVars}) {
         return css`
             ${createAnchoredPopoverStyles({
                 fallbacks: [
@@ -118,7 +129,8 @@ export const ViraTooltip = defineViraElement<
 
             :host {
                 anchor-name: --vira-tooltip;
-                ${colorCss(viraTheme.colors['vira-grey-behind-bg-highest-contrast'])};
+                color: ${cssVars['vira-tooltip-foreground-color'].value};
+                background-color: ${cssVars['vira-tooltip-background-color'].value};
                 ${centeredStyles}
                 margin-bottom: 7px;
                 padding: 4px 8px;
@@ -130,7 +142,9 @@ export const ViraTooltip = defineViraElement<
                 width shrinks to fit it rather than overflowing onto the next fallback.
             */
                 max-width: min(300px, 100vw);
-                font-size: ${viraFormCssVars['vira-form-small-text-size'].value};
+                font-family: ${cssVars['vira-tooltip-font-family'].value};
+                font-size: ${cssVars['vira-tooltip-font-size'].value};
+                white-space: normal;
                 overflow-wrap: break-word;
                 pointer-events: none;
             }
@@ -157,8 +171,7 @@ export const ViraTooltip = defineViraElement<
                 height: auto;
                 width: 10px;
                 left: calc(anchor(center) - 5px);
-                background-color: ${viraTheme.colors['vira-grey-behind-bg-highest-contrast']
-                    .background.value};
+                background-color: ${cssVars['vira-tooltip-background-color'].value};
                 pointer-events: none;
             }
 

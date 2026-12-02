@@ -40,15 +40,20 @@ function canScroll(scrollArea: Readonly<HTMLElement>, direction: ScrollDirection
 
 /** Item positions relative to the top of `scrollArea`'s content. */
 function getItemBounds(scrollArea: Readonly<HTMLElement>, items: ReadonlyArray<Readonly<Element>>) {
-    const scrollAreaTop = scrollArea.getBoundingClientRect().top;
+    const scrollAreaRect = scrollArea.getBoundingClientRect();
+    /**
+     * Under CSS `zoom`, `getBoundingClientRect` is zoomed but `scrollTop` and `clientHeight` are
+     * not, so rects are scaled back to match them.
+     */
+    const zoom = scrollArea.offsetHeight ? scrollAreaRect.height / scrollArea.offsetHeight : 1;
 
     return items.map((item) => {
         const rect = item.getBoundingClientRect();
-        const top = rect.top - scrollAreaTop + scrollArea.scrollTop;
+        const top = (rect.top - scrollAreaRect.top) / zoom + scrollArea.scrollTop;
 
         return {
             top,
-            bottom: top + rect.height,
+            bottom: top + rect.height / zoom,
         };
     });
 }

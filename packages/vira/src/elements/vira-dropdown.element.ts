@@ -261,7 +261,9 @@ export const ViraDropdown = defineViraElement<
                 ViraMenuItem.hostClasses['vira-menu-item-enabled'],
             )}.${unsafeCSS(
                 ViraMenuItem.hostClasses['vira-menu-item-default-styles'],
-            )}:hover:not(:active) {
+            )}:hover:not(:active),
+            ${ViraPopoverTrigger}:has(.search-input:focus)
+                ${ViraMenuItem}.option-group-label:hover:not(:active) {
                 background-color: ${viraFormCssVars['vira-form-selection-hover-color'].value};
             }
 
@@ -528,7 +530,13 @@ export const ViraDropdown = defineViraElement<
          * before they reach the menu items (capture phase on the shadow root runs first) and keeps
          * mouse presses from focusing them.
          */
+        let shouldRefocusSearchInput = false;
+
         function blockHoverFocus(event: Event) {
+            if (event.type === 'mousedown') {
+                shouldRefocusSearchInput = false;
+            }
+
             if (
                 !host.shadowRoot.activeElement?.classList.contains('search-input') ||
                 !event.composedPath().some((target) => target instanceof ViraMenuItem)
@@ -536,9 +544,23 @@ export const ViraDropdown = defineViraElement<
                 return;
             } else if (event.type === 'mousedown') {
                 event.preventDefault();
+                shouldRefocusSearchInput = true;
             } else {
                 event.stopPropagation();
             }
+        }
+
+        /**
+         * Device-navigation activates (and focuses) a menu item on mouseup, which can't be stopped
+         * without breaking selection. This runs in the bubble phase, after the menu item's own
+         * listeners, to move focus back to the search input.
+         */
+        function refocusSearchInput() {
+            if (!shouldRefocusSearchInput) {
+                return;
+            }
+            shouldRefocusSearchInput = false;
+            host.shadowRoot.querySelector<HTMLInputElement>('.search-input')?.focus();
         }
 
         const blockedEvents = [
@@ -553,6 +575,7 @@ export const ViraDropdown = defineViraElement<
                 capture: true,
             });
         });
+        host.shadowRoot.addEventListener('mouseup', refocusSearchInput);
 
         updateState({
             cleanupObserver() {
@@ -564,6 +587,7 @@ export const ViraDropdown = defineViraElement<
                         capture: true,
                     });
                 });
+                host.shadowRoot.removeEventListener('mouseup', refocusSearchInput);
             },
         });
     },

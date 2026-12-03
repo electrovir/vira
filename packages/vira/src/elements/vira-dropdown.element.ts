@@ -408,6 +408,7 @@ export const ViraDropdown = defineViraElement<
             searchText: '',
             navController: undefined as undefined | NavController,
             popoverManager: undefined as undefined | PopoverManager,
+            /** Removes the listeners that keep hovered options from taking the search input's focus. */
             removeHoverFocusBlockers: undefined as undefined | (() => void),
         };
     },

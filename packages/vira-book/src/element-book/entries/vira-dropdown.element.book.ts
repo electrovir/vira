@@ -452,6 +452,16 @@ const examples: ReadonlyArray<{
         `,
     },
     {
+        title: 'raw with an empty selection placeholder',
+        inputs: {
+            isRaw: true,
+            isMultiSelect: true,
+            placeholder: '0 Selected',
+            hidePlaceholderOption: true,
+            selected: [],
+        },
+    },
+    {
         title: 'raw with trigger font vars',
         inputs: {
             isRaw: true,

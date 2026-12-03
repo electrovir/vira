@@ -53,9 +53,11 @@ export const ViraDropdown = defineViraElement<
     } & PartialWithUndefined<{
         /**
          * Text to show if nothing is selected. Also shown as a greyed out, unselectable entry at
-         * the top of the opened menu.
+         * the top of the opened menu, unless `hidePlaceholderOption` is `true`.
          */
         placeholder: string;
+        /** When `true`, the placeholder is only shown in the closed trigger, not in the opened menu. */
+        hidePlaceholderOption: boolean;
         /**
          * Text shown in the opened popover when `options` has no options. When omitted, opening a
          * dropdown with no options shows no popover at all.
@@ -684,7 +686,7 @@ export const ViraDropdown = defineViraElement<
                     }
                 })}
             >
-                ${inputs.placeholder && filteredFlatOptions.length
+                ${inputs.placeholder && !inputs.hidePlaceholderOption && filteredFlatOptions.length
                     ? html`
                           <div
                               class="placeholder-option"

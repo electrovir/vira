@@ -583,6 +583,28 @@ describe(ViraDropdown.tagName, () => {
         );
     });
 
+    it('keeps the placeholder out of the menu with hidePlaceholderOption', async () => {
+        const placeholder = randomString();
+        const {toggle, triggerElement, findMenu, queryByTestId} = await setupDropdownTest({
+            placeholder,
+            hidePlaceholderOption: true,
+        });
+
+        await toggle();
+        await waitUntil.isTruthy(findMenu);
+
+        assert.deepEquals(
+            {
+                triggerText: extractElementText(triggerElement),
+                hasPlaceholderOption: !!queryByTestId.placeholderOption(),
+            },
+            {
+                triggerText: placeholder,
+                hasPlaceholderOption: false,
+            },
+        );
+    });
+
     it('rotates the arrow without a popover when there are no options', async () => {
         const {triggerElement, events, findMenu} = await setupDropdownTest({
             options: [],

@@ -14,6 +14,7 @@ import {
     listen,
     nothing,
     testId,
+    unsafeCSS,
 } from 'element-vir';
 import {type ViraIconSvg} from '../icons/icon-svg.js';
 import {internalLucideIcons} from '../icons/internal-lucide-icons.js';
@@ -219,6 +220,18 @@ export const ViraDropdown = defineViraElement<
                 cursor: text;
             }
 
+            /** Hovering doesn't focus menu items while typing (see init), so highlight here. */
+            ${ViraPopoverTrigger}:has(.search-input:focus)
+                ${ViraMenuItem}.${unsafeCSS(
+                ViraMenuItem.hostClasses['vira-menu-item-enabled'],
+            )}.${unsafeCSS(
+                ViraMenuItem.hostClasses['vira-menu-item-default-styles'],
+            )}:hover:not(:active),
+            ${ViraPopoverTrigger}:has(.search-input:focus)
+                ${ViraMenuItem}.option-group-label:hover:not(:active) {
+                background-color: ${viraFormCssVars['vira-form-selection-hover-color'].value};
+            }
+
             .dropdown-trigger:has(.search-input:focus-visible:not([disabled])) {
                 position: relative;
 
@@ -395,7 +408,83 @@ export const ViraDropdown = defineViraElement<
             searchText: '',
             navController: undefined as undefined | NavController,
             popoverManager: undefined as undefined | PopoverManager,
+            /** Removes the listeners that keep hovered options from taking the search input's focus. */
+            removeHoverFocusBlockers: undefined as undefined | (() => void),
         };
+    },
+    init({host, state, updateState}) {
+        state.removeHoverFocusBlockers?.();
+
+        /**
+         * Menu items focus themselves on hover (both in `ViraMenuItem` and in device-navigation's
+         * `nav` directive) and blur on mouse leave, which moves focus out of the search input and
+         * hides its text cursor. While the search input is focused, this stops those hover events
+         * before they reach the menu items (capture phase on the shadow root runs first) and keeps
+         * mouse presses from focusing them.
+         */
+        let shouldRefocusSearchInput = false;
+
+        function blockHoverFocus(event: Event) {
+            if (event.type === 'mousedown') {
+                shouldRefocusSearchInput = false;
+            }
+
+            if (
+                !host.shadowRoot.activeElement?.classList.contains('search-input') ||
+                !event.composedPath().some((target) => target instanceof ViraMenuItem)
+            ) {
+                return;
+            } else if (event.type === 'mousedown') {
+                event.preventDefault();
+                shouldRefocusSearchInput = true;
+            } else {
+                event.stopPropagation();
+            }
+        }
+
+        /**
+         * Device-navigation activates (and focuses) a menu item on mouseup, which can't be stopped
+         * without breaking selection. This runs in the bubble phase, after the menu item's own
+         * listeners, to move focus back to the search input.
+         */
+        function refocusSearchInput() {
+            if (!shouldRefocusSearchInput) {
+                return;
+            }
+            shouldRefocusSearchInput = false;
+            host.shadowRoot.querySelector<HTMLInputElement>('.search-input')?.focus();
+        }
+
+        const blockedEvents = [
+            'mouseenter',
+            'mousemove',
+            'mouseleave',
+            'mousedown',
+        ] as const;
+
+        blockedEvents.forEach((eventName) => {
+            host.shadowRoot.addEventListener(eventName, blockHoverFocus, {
+                capture: true,
+            });
+        });
+        host.shadowRoot.addEventListener('mouseup', refocusSearchInput);
+
+        updateState({
+            removeHoverFocusBlockers() {
+                blockedEvents.forEach((eventName) => {
+                    host.shadowRoot.removeEventListener(eventName, blockHoverFocus, {
+                        capture: true,
+                    });
+                });
+                host.shadowRoot.removeEventListener('mouseup', refocusSearchInput);
+            },
+        });
+    },
+    cleanup({state, updateState}) {
+        state.removeHoverFocusBlockers?.();
+        updateState({
+            removeHoverFocusBlockers: undefined,
+        });
     },
     render({state, inputs, dispatch, events, updateState, testIds, host}) {
         const flatOptions = inputs.options.flatMap((entry) => {

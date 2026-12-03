@@ -1239,6 +1239,120 @@ describe(ViraDropdown.tagName, () => {
             };
         }
 
+        it('keeps focus in the input while the mouse hovers over and leaves the options', async () => {
+            const {instance, searchInput, findMenu} = await setupSearchTest();
+
+            try {
+                await testWeb.click(searchInput);
+                await waitUntil.isTruthy(findMenu);
+
+                const [
+                    hoveredOption,
+                    otherOption,
+                ] = queryThroughShadow(instance, ViraMenuItem.tagName, {
+                    all: true,
+                });
+
+                await testWeb.moveMouseTo(assertWrap.isDefined(hoveredOption));
+                await waitForAnimationFrame();
+
+                const whileHovering = {
+                    isInputFocused: searchInput.matches(':focus'),
+                    isHoveredHighlighted:
+                        getComputedStyle(assertWrap.isDefined(hoveredOption)).backgroundColor !==
+                        getComputedStyle(assertWrap.isDefined(otherOption)).backgroundColor,
+                };
+
+                await sendMouse({
+                    type: 'move',
+                    position: [
+                        0,
+                        0,
+                    ],
+                });
+                await waitForAnimationFrame();
+
+                assert.deepEquals(
+                    {
+                        whileHovering,
+                        isInputFocusedAfterLeaving: searchInput.matches(':focus'),
+                    },
+                    {
+                        whileHovering: {
+                            isInputFocused: true,
+                            isHoveredHighlighted: true,
+                        },
+                        isInputFocusedAfterLeaving: true,
+                    },
+                );
+            } finally {
+                await resetMouse();
+            }
+        });
+
+        it('keeps focus in the input after clicking an option in a multi-select', async () => {
+            const {instance, searchInput, findMenu, events} = await setupSearchTest({
+                isMultiSelect: true,
+            });
+
+            try {
+                await testWeb.click(searchInput);
+                await waitUntil.isTruthy(findMenu);
+
+                await testWeb.click(
+                    assertWrap.isDefined(queryThroughShadow(instance, ViraMenuItem.tagName)),
+                );
+                await waitUntil.deepEquals(
+                    [
+                        ['0'],
+                    ],
+                    () => events.selectedValuesChange,
+                );
+
+                await sendMouse({
+                    type: 'move',
+                    position: [
+                        0,
+                        0,
+                    ],
+                });
+                await waitForAnimationFrame();
+
+                assert.isTrue(searchInput.matches(':focus'));
+            } finally {
+                await resetMouse();
+            }
+        });
+
+        it('highlights a hovered group header while the input is focused', async () => {
+            const {instance, searchInput, findMenu} = await setupSearchTest({
+                isMultiSelect: true,
+                options: mockGroupedOptions,
+            });
+
+            try {
+                await testWeb.click(searchInput);
+                await waitUntil.isTruthy(findMenu);
+
+                const [
+                    hoveredHeader,
+                    otherHeader,
+                ] = queryThroughShadow(instance, `${ViraMenuItem.tagName}.option-group-label`, {
+                    all: true,
+                });
+
+                await testWeb.moveMouseTo(assertWrap.isDefined(hoveredHeader));
+                await waitForAnimationFrame();
+
+                assert.notStrictEquals(
+                    getComputedStyle(assertWrap.isDefined(hoveredHeader)).backgroundColor,
+                    getComputedStyle(assertWrap.isDefined(otherHeader)).backgroundColor,
+                );
+            } finally {
+                await resetMouse();
+            }
+        });
+
         it('clears the selection from the input when clicked into', async () => {
             const {searchInput, findMenu} = await setupSearchTest({
                 selected: ['1'],

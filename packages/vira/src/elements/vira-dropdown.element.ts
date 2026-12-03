@@ -498,6 +498,7 @@ export const ViraDropdown = defineViraElement<
             lastAppliedHasCustomContent: false,
             /** Stops watching the host for `vira-dropdown-custom-content` children. */
             cleanupObserver: undefined as undefined | (() => void),
+            /** Removes the listeners that keep hovered options from taking the search input's focus. */
             removeHoverFocusBlockers: undefined as undefined | (() => void),
         };
     },

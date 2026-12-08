@@ -82,7 +82,6 @@ export const ViraLink = defineViraElement<
         return css`
             :host {
                 display: inline;
-                text-decoration: underline;
             }
 
             a {
@@ -105,6 +104,8 @@ export const ViraLink = defineViraElement<
             }
 
             ${hostClasses['vira-link-link-styles'].selector} {
+                text-decoration: underline;
+
                 &:hover a,
                 & a:hover {
                     color: ${viraTheme.colors['vira-blue-foreground-non-body'].foreground.value};

@@ -2,6 +2,7 @@ import {assertWrap} from '@augment-vir/assert';
 import {type PartialWithUndefined} from '@augment-vir/common';
 import {classMap, css, html, listen, onResize} from 'element-vir';
 import {internalLucideIcons} from '../../icons/internal-lucide-icons.js';
+import {viraFontCssVars} from '../../styles/font.js';
 import {viraFormCssVars} from '../../styles/form-styles.js';
 import {noUserSelect} from '../../styles/index.js';
 import {viraShadows} from '../../styles/shadows.js';
@@ -199,6 +200,10 @@ export const ViraMenu = defineViraElement<
                 background-color: ${viraFormCssVars['vira-form-background-color'].value};
                 border: 1px solid ${viraFormCssVars['vira-form-border-color'].value};
                 color: ${viraFormCssVars['vira-form-foreground-color'].value};
+                /** A menu opens inside its trigger, which would otherwise hand it the trigger's font. */
+                font-size: ${viraFormCssVars['vira-form-medium-text-size'].value};
+                font-weight: ${viraFontCssVars['vira-font-weight-normal'].value};
+                letter-spacing: normal;
                 ${viraShadows.menuShadow}
             }
 

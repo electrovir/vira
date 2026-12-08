@@ -7,6 +7,7 @@ import {css, html, listen, testIdSelector} from 'element-vir';
 import {setCssVarValue} from 'lit-css-vars';
 import {internalLucideIcons} from '../icons/internal-lucide-icons.js';
 import {createSizedIcon} from '../icons/sized-icon.js';
+import {viraFormCssVars} from '../styles/form-styles.js';
 import {ViraSize, viraSizeHeights} from '../styles/form-variants.js';
 import {
     type ViraDropdownOption,
@@ -1212,7 +1213,7 @@ describe(ViraDropdown.tagName, () => {
             {
                 triggerFontSize: '30px',
                 triggerFontWeight: '700',
-                menuItemFontSize: '15px',
+                menuItemFontSize: viraFormCssVars['vira-form-medium-text-size'].default,
                 menuItemFontWeight: '400',
             },
         );

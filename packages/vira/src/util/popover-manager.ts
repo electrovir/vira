@@ -270,6 +270,13 @@ export const popoverLongPressDuration: Duration<DurationUnit.Milliseconds> = {
  * @category Internal
  */
 export const popoverLongPressAttribute = 'data-popover-long-press';
+/**
+ * Set this attribute on an element inside an open popover to keep the arrow, Enter, and Space keys
+ * pressed within it from navigating the popover's menu items.
+ *
+ * @category Internal
+ */
+export const popoverSkipNavAttribute = 'data-popover-skip-nav';
 /** How far, in pixels, a touch can drift before it stops counting as a long press. */
 const longPressMaxDistance = 10;
 
@@ -786,7 +793,15 @@ export class PopoverManager {
 
                 if (keyCode === 'Escape') {
                     this.hide();
-                } else if (navController) {
+                } else if (
+                    navController &&
+                    !event.composedPath().some((eventTarget) => {
+                        return (
+                            eventTarget instanceof Element &&
+                            eventTarget.hasAttribute(popoverSkipNavAttribute)
+                        );
+                    })
+                ) {
                     const target = event.composedPath()[0];
 
                     if (target instanceof Element && isInputLikeElement(target)) {

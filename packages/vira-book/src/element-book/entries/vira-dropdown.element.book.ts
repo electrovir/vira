@@ -1,15 +1,18 @@
 import {check} from '@augment-vir/assert';
 import {createArray} from '@augment-vir/common';
 import {BookPageControlType, defineBookPage, definePageControl} from 'element-book';
-import {type CSSResult, css, html, listen} from 'element-vir';
+import {type CSSResult, css, html, listen, renderIf} from 'element-vir';
 import {
     LucideChevronUpIcon,
     LucideCodeXmlIcon,
     LucidePlusIcon,
     LucideUploadIcon,
     LucideXIcon,
+    ViraButton,
     ViraDropdown,
     type ViraDropdownOption,
+    ViraInput,
+    ViraSize,
     allIconsByName,
     createSizedIcon,
     viraColorPalette,
@@ -406,6 +409,29 @@ const examples: ReadonlyArray<{
         },
     },
     {
+        title: 'mobile size',
+        inputs: {
+            isMobileSize: true,
+            label: 'Fruit',
+        },
+    },
+    {
+        title: 'mobile size searchable',
+        inputs: {
+            isMobileSize: true,
+            isSearchable: true,
+            options: manyDropdownOptions,
+            noOptionsText: 'No matches',
+        },
+    },
+    {
+        title: 'mobile size multi select',
+        inputs: {
+            isMobileSize: true,
+            isMultiSelect: true,
+        },
+    },
+    {
         title: 'raw',
         inputs: {
             isRaw: true,
@@ -619,6 +645,139 @@ export const viraDropdownPage = defineBookPage({
                               <div class="container">${dropdownTemplate}</div>
                           `
                         : dropdownTemplate;
+                },
+            });
+        });
+        [
+            false,
+            true,
+        ].forEach((isMobileSize) => {
+            defineExample({
+                title: isMobileSize ? 'mobile size custom content' : 'custom content',
+                state() {
+                    return {
+                        selectedDays: 7,
+                        draftDays: undefined as string | undefined,
+                    };
+                },
+                styles: css`
+                    .custom-days {
+                        display: flex;
+                        flex-direction: column;
+                        gap: 8px;
+                        padding: 12px;
+                    }
+
+                    .custom-days-actions {
+                        display: flex;
+                        justify-content: flex-end;
+                        gap: 8px;
+                    }
+                `,
+                render({state, updateState}) {
+                    const presetDays = [
+                        7,
+                        30,
+                        90,
+                    ];
+                    const draftDayCount = Number(state.draftDays);
+                    const isDraftValid = Number.isInteger(draftDayCount) && draftDayCount > 0;
+
+                    return html`
+                        <${ViraDropdown.assign({
+                            options: [
+                                ...presetDays.map((days) => {
+                                    return {
+                                        label: `Last ${days} days`,
+                                        value: String(days),
+                                    };
+                                }),
+                                {
+                                    label: 'Custom…',
+                                    value: 'custom',
+                                },
+                            ],
+                            selected: presetDays.includes(state.selectedDays)
+                                ? [String(state.selectedDays)]
+                                : ['custom'],
+                            isMobileSize,
+                            selectionLabel: presetDays.includes(state.selectedDays)
+                                ? undefined
+                                : `Last ${state.selectedDays} days`,
+                        })}
+                            ${listen(
+                                ViraDropdown.events.selectedValuesChange,
+                                ({detail: [value]}) => {
+                                    if (value === 'custom') {
+                                        updateState({
+                                            draftDays: String(state.selectedDays),
+                                        });
+                                    } else if (value) {
+                                        updateState({
+                                            selectedDays: Number(value),
+                                        });
+                                    }
+                                },
+                            )}
+                            ${listen(ViraDropdown.events.openChange, ({detail: isOpen}) => {
+                                if (!isOpen) {
+                                    updateState({
+                                        draftDays: undefined,
+                                    });
+                                }
+                            })}
+                        >
+                            ${renderIf(
+                                state.draftDays != undefined,
+                                html`
+                                    <div
+                                        class="custom-days"
+                                        slot=${ViraDropdown.slotNames[
+                                            'vira-dropdown-custom-content'
+                                        ]}
+                                    >
+                                        <${ViraInput.assign({
+                                            label: 'Number of days',
+                                            value: state.draftDays || '',
+                                            hasError: !isDraftValid,
+                                        })}
+                                            ${listen(ViraInput.events.valueChange, ({detail}) => {
+                                                updateState({
+                                                    draftDays: detail,
+                                                });
+                                            })}
+                                        ></${ViraInput}>
+                                        <div class="custom-days-actions">
+                                            <${ViraButton.assign({
+                                                text: 'Cancel',
+                                                buttonSize: ViraSize.Small,
+                                            })}
+                                                ${listen('click', () => {
+                                                    updateState({
+                                                        draftDays: undefined,
+                                                    });
+                                                })}
+                                            ></${ViraButton}>
+                                            <${ViraButton.assign({
+                                                text: 'Apply',
+                                                buttonSize: ViraSize.Small,
+                                                isDisabled: !isDraftValid,
+                                            })}
+                                                ${listen('click', () => {
+                                                    if (isDraftValid) {
+                                                        updateState({
+                                                            selectedDays: draftDayCount,
+                                                            draftDays: undefined,
+                                                        });
+                                                    }
+                                                })}
+                                            ></${ViraButton}>
+                                        </div>
+                                    </div>
+                                `,
+                            )}
+                        </${ViraDropdown}>
+                    `;
                 },
             });
         });

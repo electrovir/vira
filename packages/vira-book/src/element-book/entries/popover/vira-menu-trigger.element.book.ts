@@ -92,6 +92,13 @@ const examples: {
         },
     },
     {
+        title: 'mobile size',
+        inputs: {
+            isMobileSize: true,
+            drawerTitle: 'Actions',
+        },
+    },
+    {
         title: 'inside focus',
         inputs: {
             useInsideFocus: true,

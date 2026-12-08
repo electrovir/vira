@@ -1,10 +1,13 @@
 import {assert, assertWrap, waitUntil} from '@augment-vir/assert';
-import {randomString} from '@augment-vir/common';
+import {randomString, wait} from '@augment-vir/common';
 import {describe, it, testWeb} from '@augment-vir/test';
 import {queryThroughShadow, waitForAnimationFrame} from '@augment-vir/web';
+import {sendKeys} from '@web/test-runner-commands';
 import {css, html, listen} from 'element-vir';
+import {viraFormCssVars} from '../../styles/form-styles.js';
 import {renderMenuItemEntries} from '../../util/menu-helpers.js';
 import {ViraThemeClient, ViraThemeSelection} from '../../util/vira-theme-client.js';
+import {ViraDrawer} from '../vira-drawer.element.js';
 import {ViraThemeSwitcher} from '../vira-theme-switcher.element.js';
 import {ViraMenuItem} from './vira-menu-item.element.js';
 import {ViraMenuTrigger} from './vira-menu-trigger.element.js';
@@ -311,5 +314,117 @@ describe(ViraMenuTrigger.tagName, () => {
         assert.deepEquals(events.openChange, [
             true,
         ]);
+    });
+
+    describe('isMobileSize', () => {
+        async function setupMobileMenuTest(
+            inputs?: Partial<(typeof ViraMenuTrigger)['InputsType']>,
+            plainItemKeepOpen?: boolean,
+        ) {
+            const setup = await setupMenuTest(
+                {
+                    isMobileSize: true,
+                    drawerTitle: 'Actions',
+                    ...inputs,
+                },
+                plainItemKeepOpen,
+            );
+            const drawer = assertWrap.instanceOf(
+                queryThroughShadow(setup.instance, ViraDrawer.tagName),
+                ViraDrawer,
+            );
+
+            function isDrawerOpen() {
+                const dialog = queryThroughShadow(drawer, 'dialog');
+                return dialog instanceof HTMLDialogElement && dialog.open;
+            }
+
+            return {
+                ...setup,
+                drawer,
+                isDrawerOpen,
+            };
+        }
+
+        it('opens the menu in a drawer and closes when an item is clicked', async () => {
+            const {open, drawer, findMenu, instance, isDrawerOpen, events} =
+                await setupMobileMenuTest();
+
+            await open();
+            assert.isTrue(isDrawerOpen());
+            assert.isTrue(drawer.contains(assertWrap.isDefined(findMenu())));
+
+            await testWeb.click(
+                assertWrap.isDefined(instance.querySelectorAll(ViraMenuItem.tagName)[1]),
+            );
+            await waitUntil.isFalse(isDrawerOpen);
+
+            assert.deepEquals(events, {
+                openChange: [
+                    true,
+                    false,
+                ],
+                plainItemClicks: 1,
+            });
+        });
+
+        it('uses the mobile text size for items', async () => {
+            const {open, instance} = await setupMobileMenuTest();
+
+            await open();
+
+            assert.strictEquals(
+                getComputedStyle(assertWrap.isDefined(instance.querySelector(ViraMenuItem.tagName)))
+                    .fontSize,
+                viraFormCssVars['vira-form-mobile-text-size'].default,
+            );
+        });
+
+        it('closes on Escape', async () => {
+            const {open, isDrawerOpen, events} = await setupMobileMenuTest();
+
+            await open();
+            await sendKeys({
+                press: 'Escape',
+            });
+            await waitUntil.isFalse(isDrawerOpen);
+
+            assert.deepEquals(events.openChange, [
+                true,
+                false,
+            ]);
+        });
+
+        it('does not open when disabled', async () => {
+            const {triggerButton, isDrawerOpen, events} = await setupMobileMenuTest({
+                isDisabled: true,
+            });
+
+            await testWeb.click(triggerButton);
+            await wait({
+                milliseconds: 50,
+            });
+
+            assert.isFalse(isDrawerOpen());
+            assert.isEmpty(events.openChange);
+        });
+
+        it('stays open when an item sets keepOpenAfterInteraction', async () => {
+            const {open, instance, isDrawerOpen, events} = await setupMobileMenuTest(
+                undefined,
+                true,
+            );
+
+            await open();
+            await testWeb.click(
+                assertWrap.isDefined(instance.querySelectorAll(ViraMenuItem.tagName)[1]),
+            );
+            await waitUntil.isTruthy(() => events.plainItemClicks);
+
+            assert.isTrue(isDrawerOpen());
+            assert.deepEquals(events.openChange, [
+                true,
+            ]);
+        });
     });
 });

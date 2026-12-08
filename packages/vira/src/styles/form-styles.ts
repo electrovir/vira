@@ -54,6 +54,7 @@ export const viraFormCssVars = defineCssVars({
     'vira-form-small-text-size': '12px',
     'vira-form-medium-text-size': '14px',
     'vira-form-large-text-size': '16px',
+    'vira-form-mobile-text-size': '16px',
 
     'vira-form-radius': defaultViraFormRadius,
     'vira-form-wrapper-radius': '12px',

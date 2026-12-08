@@ -1,5 +1,11 @@
 import {assert, assertWrap, waitUntil} from '@augment-vir/assert';
-import {awaitedForEach, createArray, mapObjectValues, randomString} from '@augment-vir/common';
+import {
+    awaitedForEach,
+    createArray,
+    mapObjectValues,
+    randomString,
+    wait,
+} from '@augment-vir/common';
 import {describe, it, testWeb} from '@augment-vir/test';
 import {extractElementText, queryThroughShadow, waitForAnimationFrame} from '@augment-vir/web';
 import {resetMouse, sendKeys, sendMouse} from '@web/test-runner-commands';
@@ -16,6 +22,7 @@ import {
 import {ViraMenuItem} from './popover/vira-menu-item.element.js';
 import {ViraMenu} from './popover/vira-menu.element.js';
 import {ViraPopoverTrigger} from './popover/vira-popover-trigger.element.js';
+import {ViraDrawer} from './vira-drawer.element.js';
 import {ViraDropdown} from './vira-dropdown.element.js';
 import {ViraInput} from './vira-input.element.js';
 
@@ -1581,6 +1588,355 @@ describe(ViraDropdown.tagName, () => {
                     await resetMouse();
                 }
             });
+        });
+    });
+
+    describe('custom content', () => {
+        async function setupCustomContentTest(
+            inputs?: Partial<(typeof ViraDropdown)['InputsType']>,
+        ) {
+            const setup = await setupDropdownTest(inputs);
+
+            const customContent = document.createElement('div');
+            customContent.setAttribute(
+                'slot',
+                ViraDropdown.slotNames['vira-dropdown-custom-content'],
+            );
+            const customInput = document.createElement('input');
+            const customButton = document.createElement('button');
+            customButton.textContent = 'Apply';
+            customContent.append(customInput, customButton);
+
+            /** Shows the custom content from the selection listener, like a "Custom…" option would. */
+            setup.instance.addEventListener(ViraDropdown.events.selectedValuesChange.type, () => {
+                setup.instance.append(customContent);
+            });
+
+            async function showCustomContent() {
+                await setup.toggle();
+                await testWeb.click(
+                    assertWrap.isDefined(
+                        queryThroughShadow(setup.instance, ViraMenuItem.tagName, {
+                            all: true,
+                        })[1],
+                    ),
+                );
+                await waitUntil.isTruthy(() => setup.queryByTestId.customContent());
+            }
+
+            return {
+                ...setup,
+                customContent,
+                customInput,
+                customButton,
+                showCustomContent,
+            };
+        }
+
+        it('replaces the options without closing the popover', async () => {
+            const {events, findMenu, queryByTestId, showCustomContent} =
+                await setupCustomContentTest();
+
+            await showCustomContent();
+            await waitForAnimationFrame();
+
+            assert.isNullish(findMenu());
+            assert.isTrue(queryByTestId.customContent()?.checkVisibility());
+            assert.deepEquals(events, {
+                openChange: [
+                    true,
+                ],
+                selectedValuesChange: [
+                    [
+                        '1',
+                    ],
+                ],
+            });
+        });
+
+        it('stays open when its contents are clicked and typed into', async () => {
+            const {customButton, customInput, events, queryByTestId, showCustomContent} =
+                await setupCustomContentTest({
+                    isSearchable: true,
+                });
+
+            await showCustomContent();
+            await testWeb.click(customInput);
+            await sendKeys({
+                type: 'abc',
+            });
+            await sendKeys({
+                press: 'ArrowDown',
+            });
+            await testWeb.click(customButton);
+            await waitForAnimationFrame();
+
+            assert.strictEquals(customInput.value, 'abc');
+            assert.isTrue(queryByTestId.customContent()?.checkVisibility());
+            assert.deepEquals(events.openChange, [
+                true,
+            ]);
+        });
+
+        it('moves focus into it when chosen with the keyboard', async () => {
+            const {customInput, events, findMenu, instance, queryByTestId} =
+                await setupCustomContentTest();
+
+            assertWrap
+                .instanceOf(queryThroughShadow(instance, 'button'), HTMLButtonElement)
+                .focus();
+            await sendKeys({
+                press: 'ArrowDown',
+            });
+            await waitUntil.isTruthy(findMenu);
+            await sendKeys({
+                press: 'ArrowDown',
+            });
+            await sendKeys({
+                press: 'ArrowDown',
+            });
+            await sendKeys({
+                press: 'Enter',
+            });
+            await waitUntil.isTruthy(() => queryByTestId.customContent()?.matches(':focus'));
+            await sendKeys({
+                press: 'Tab',
+            });
+
+            assert.isTrue(customInput.matches(':focus'));
+            assert.deepEquals(events.openChange, [
+                true,
+            ]);
+        });
+
+        it('replaces the options in multi select', async () => {
+            const {events, findMenu, queryByTestId, showCustomContent} =
+                await setupCustomContentTest({
+                    isMultiSelect: true,
+                });
+
+            await showCustomContent();
+
+            assert.isNullish(findMenu());
+            assert.isTrue(queryByTestId.customContent()?.checkVisibility());
+            assert.deepEquals(events.openChange, [
+                true,
+            ]);
+        });
+
+        it('closes when the content is removed', async () => {
+            const {customContent, events, queryByTestId, showCustomContent} =
+                await setupCustomContentTest();
+
+            await showCustomContent();
+            customContent.remove();
+
+            await waitUntil.deepEquals(
+                [
+                    true,
+                    false,
+                ],
+                () => events.openChange,
+            );
+            assert.isNullish(queryByTestId.customContent());
+        });
+
+        it('closes on Escape and shows the options when reopened', async () => {
+            const {customContent, events, findMenu, queryByTestId, showCustomContent, toggle} =
+                await setupCustomContentTest();
+
+            await showCustomContent();
+            await sendKeys({
+                press: 'Escape',
+            });
+            await waitUntil.deepEquals(
+                [
+                    true,
+                    false,
+                ],
+                () => events.openChange,
+            );
+
+            /** What an `openChange` listener does in response. */
+            customContent.remove();
+            await toggle();
+
+            assert.isNullish(queryByTestId.customContent());
+            assert.isDefined(findMenu());
+        });
+    });
+
+    describe('isMobileSize', () => {
+        async function setupMobileTest(inputs?: Partial<(typeof ViraDropdown)['InputsType']>) {
+            const setup = await setupDropdownTest({
+                isMobileSize: true,
+                ...inputs,
+            });
+
+            const drawer = assertWrap.instanceOf(setup.queryByTestId.drawer(), ViraDrawer);
+
+            function isDrawerOpen() {
+                const dialog = queryThroughShadow(drawer, 'dialog');
+                return dialog instanceof HTMLDialogElement && dialog.open;
+            }
+
+            function findMenuItems() {
+                return queryThroughShadow(setup.instance, ViraMenuItem.tagName, {
+                    all: true,
+                });
+            }
+
+            return {
+                ...setup,
+                drawer,
+                isDrawerOpen,
+                findMenuItems,
+            };
+        }
+
+        it('opens the options in a drawer instead of a popover', async () => {
+            const {toggle, drawer, findMenu, isDrawerOpen, events} = await setupMobileTest();
+
+            await toggle();
+
+            assert.isTrue(isDrawerOpen());
+            assert.isTrue(drawer.contains(assertWrap.isDefined(findMenu())));
+            assert.deepEquals(events.openChange, [
+                true,
+            ]);
+        });
+
+        it('uses the mobile text size for options', async () => {
+            const {toggle, findMenuItems} = await setupMobileTest();
+
+            await toggle();
+
+            assert.strictEquals(
+                getComputedStyle(assertWrap.isDefined(findMenuItems()[0])).fontSize,
+                viraFormCssVars['vira-form-mobile-text-size'].default,
+            );
+        });
+
+        it('closes after selecting an option', async () => {
+            const {toggle, findMenuItems, isDrawerOpen, events} = await setupMobileTest();
+
+            await toggle();
+            await testWeb.click(assertWrap.isDefined(findMenuItems()[1]));
+            await waitUntil.isFalse(isDrawerOpen);
+
+            assert.deepEquals(events, {
+                openChange: [
+                    true,
+                    false,
+                ],
+                selectedValuesChange: [
+                    [
+                        '1',
+                    ],
+                ],
+            });
+        });
+
+        it('stays open after selecting in multi select', async () => {
+            const {toggle, findMenuItems, isDrawerOpen, events} = await setupMobileTest({
+                isMultiSelect: true,
+            });
+
+            await toggle();
+            await testWeb.click(assertWrap.isDefined(findMenuItems()[1]));
+            await waitUntil.isLengthExactly(1, () => events.selectedValuesChange);
+            await wait({
+                milliseconds: 50,
+            });
+
+            assert.isTrue(isDrawerOpen());
+            assert.deepEquals(events.openChange, [
+                true,
+            ]);
+        });
+
+        it('closes on Escape', async () => {
+            const {toggle, isDrawerOpen, findMenu, events} = await setupMobileTest();
+
+            await toggle();
+            await sendKeys({
+                press: 'Escape',
+            });
+            await waitUntil.isFalse(isDrawerOpen);
+
+            assert.isNullish(findMenu());
+            assert.deepEquals(events.openChange, [
+                true,
+                false,
+            ]);
+        });
+
+        it('does not open when disabled', async () => {
+            const {triggerElement, isDrawerOpen, events} = await setupMobileTest({
+                isDisabled: true,
+            });
+
+            await testWeb.click(triggerElement);
+            await wait({
+                milliseconds: 50,
+            });
+
+            assert.isFalse(isDrawerOpen());
+            assert.isEmpty(events.openChange);
+        });
+
+        it('filters options with a search input inside the drawer', async () => {
+            const {toggle, queryByTestId, findMenuItems} = await setupMobileTest({
+                isSearchable: true,
+            });
+
+            assert.isNullish(queryByTestId.searchInput());
+
+            await toggle();
+            await testWeb.click(
+                assertWrap.instanceOf(queryByTestId.drawerSearchInput(), HTMLInputElement),
+            );
+            await testWeb.typeText('opc');
+
+            await waitUntil.deepEquals(
+                [
+                    'Option C',
+                ],
+                () => findMenuItems().map((option) => extractElementText(option)),
+            );
+        });
+
+        it('keeps the drawer open for custom content and closes when it is removed', async () => {
+            const {toggle, instance, findMenuItems, findMenu, isDrawerOpen, queryByTestId, events} =
+                await setupMobileTest();
+
+            const customContent = document.createElement('div');
+            customContent.setAttribute(
+                'slot',
+                ViraDropdown.slotNames['vira-dropdown-custom-content'],
+            );
+            customContent.textContent = 'custom';
+            instance.addEventListener(ViraDropdown.events.selectedValuesChange.type, () => {
+                instance.append(customContent);
+            });
+
+            await toggle();
+            await testWeb.click(assertWrap.isDefined(findMenuItems()[1]));
+            await waitUntil.isTruthy(() => queryByTestId.customContent());
+            await wait({
+                milliseconds: 50,
+            });
+
+            assert.isTrue(isDrawerOpen());
+            assert.isNullish(findMenu());
+
+            customContent.remove();
+            await waitUntil.isFalse(isDrawerOpen);
+
+            assert.deepEquals(events.openChange, [
+                true,
+                false,
+            ]);
         });
     });
 });

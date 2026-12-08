@@ -1,6 +1,7 @@
 import {check} from '@augment-vir/assert';
-import {filterMap, type PartialWithUndefined, randomString} from '@augment-vir/common';
+import {filterMap, type PartialWithUndefined, randomString, wait} from '@augment-vir/common';
 import {extractEventTarget} from '@augment-vir/web';
+import {colorCss} from '@electrovir/color';
 import {nav, type NavController, NavDirection} from 'device-navigation';
 import {
     attributes,
@@ -13,8 +14,10 @@ import {
     ifDefined,
     listen,
     nothing,
+    onDomCreated,
     testId,
 } from 'element-vir';
+import {themeDefaultKey} from 'theme-vir/dist/color-theme/color-theme.js';
 import {type ViraIconSvg} from '../icons/icon-svg.js';
 import {internalLucideIcons} from '../icons/internal-lucide-icons.js';
 import {createSizedIcon} from '../icons/sized-icon.js';
@@ -22,10 +25,12 @@ import {createFocusStyles} from '../styles/focus.js';
 import {viraFormCssVars} from '../styles/form-styles.js';
 import {ViraSize, viraSizeHeights} from '../styles/form-variants.js';
 import {noNativeFormStyles, noUserSelect, viraAnimationDurations} from '../styles/index.js';
+import {viraShadows} from '../styles/shadows.js';
+import {viraTheme} from '../styles/vira-color-theme.js';
 import {defineViraElement} from '../util/define-vira-element.js';
 import {fuzzyMatch} from '../util/fuzzy-match.js';
 import {menuGroupLabelStyles, renderMenuItemEntries} from '../util/menu-helpers.js';
-import {type PopoverManager} from '../util/popover-manager.js';
+import {type PopoverManager, popoverSkipNavAttribute} from '../util/popover-manager.js';
 import {
     isViraDropdownOptionGroup,
     type ViraDropdownOption,
@@ -34,9 +39,22 @@ import {
 import {ViraMenuItem} from './popover/vira-menu-item.element.js';
 import {ViraMenu, ViraMenuCornerStyle} from './popover/vira-menu.element.js';
 import {ViraPopoverTrigger} from './popover/vira-popover-trigger.element.js';
+import {ViraDrawer} from './vira-drawer.element.js';
 import {ViraIcon} from './vira-icon.element.js';
 
 const defaultTriggerIcon = createSizedIcon(internalLucideIcons.ChevronUp16, 24);
+
+function hasSlottedCustomContent({
+    host,
+    slotName,
+}: Readonly<{
+    host: Element;
+    slotName: string;
+}>) {
+    return Array.from(host.children).some((child) => {
+        return child.slot === slotName;
+    });
+}
 
 /**
  * A dropdown element that uses popover menus.
@@ -71,6 +89,12 @@ export const ViraDropdown = defineViraElement<
          * into it filters the options to those whose labels fuzzy match the typed text.
          */
         isSearchable: boolean;
+        /**
+         * Opens the options in a {@link ViraDrawer} at the bottom of the page instead of a popover
+         * below the trigger. When `isSearchable` is also set, the search input moves into the
+         * drawer.
+         */
+        isMobileSize: boolean;
         icon: ViraIconSvg;
         /**
          * Replaces the chevron at the end of the trigger. It should point up: it is rotated 180°
@@ -137,7 +161,18 @@ export const ViraDropdown = defineViraElement<
             return !!inputs.isReadonly;
         },
     },
+    /**
+     * While an element is in `vira-dropdown-custom-content`, the popover shows it instead of the
+     * options, and clicks inside it don't close the popover. Adding the element opens the popover,
+     * so it can be rendered from a `selectedValuesChange` listener to replace the options with
+     * something like a date picker. Removing it closes the popover. Escape and outside clicks still
+     * close the popover without removing it, so listen to `openChange` to remove it.
+     */
+    slotNames: ['vira-dropdown-custom-content'],
     testIds: [
+        'customContent',
+        'drawer',
+        'drawerSearchInput',
         'hiddenOptionsHint',
         'leadingIcon',
         'placeholderOption',
@@ -349,6 +384,52 @@ export const ViraDropdown = defineViraElement<
                 overflow-wrap: anywhere;
             }
 
+            .custom-content {
+                box-sizing: border-box;
+                max-height: 100%;
+                overflow: auto;
+                border-radius: ${viraFormCssVars['vira-form-radius'].value};
+                background-color: ${viraFormCssVars['vira-form-background-color'].value};
+                border: 1px solid ${viraFormCssVars['vira-form-border-color'].value};
+                color: ${viraFormCssVars['vira-form-foreground-color'].value};
+                ${viraShadows.menuShadow}
+                outline: none;
+            }
+
+            ${ViraDrawer} {
+                font-size: ${viraFormCssVars['vira-form-mobile-text-size'].value};
+
+                & .custom-content,
+                & ${ViraMenu} {
+                    font-size: inherit;
+                    border: none;
+                    border-radius: 0;
+                    box-shadow: none;
+                    background-color: transparent;
+                }
+
+                & .drawer-search {
+                    ${colorCss(viraTheme.colors[themeDefaultKey])}
+                    position: sticky;
+                    /**
+                     * The drawer body has bottom padding, which sticky positioning measures from.
+                     * These negative offsets cover that padding so options don't show beneath.
+                     */
+                    bottom: -20px;
+                    margin-bottom: -20px;
+                    padding: 8px 0 20px;
+                }
+
+                & .drawer-search-input {
+                    ${noNativeFormStyles};
+                    box-sizing: border-box;
+                    width: 100%;
+                    padding: 8px 12px;
+                    border: 1px solid ${viraFormCssVars['vira-form-border-color'].value};
+                    border-radius: ${viraFormCssVars['vira-form-radius'].value};
+                }
+            }
+
             .using-placeholder {
                 opacity: 0.4;
             }
@@ -373,7 +454,10 @@ export const ViraDropdown = defineViraElement<
     events: {
         /** Emits all currently selected values. */
         selectedValuesChange: defineElementEvent<string[]>(),
-        /** `true` when the popover just opened, `false` when it just closed. */
+        /**
+         * `true` when the popover (or drawer, with `isMobileSize`) just opened, `false` when it
+         * just closed.
+         */
         openChange: defineElementEvent<boolean>(),
     },
     state() {
@@ -395,9 +479,81 @@ export const ViraDropdown = defineViraElement<
             searchText: '',
             navController: undefined as undefined | NavController,
             popoverManager: undefined as undefined | PopoverManager,
+            /** Whether an element is assigned to the `vira-dropdown-custom-content` slot. */
+            hasCustomContent: false,
+            /** The last `hasCustomContent` value that was used to open or close the popover. */
+            lastAppliedHasCustomContent: false,
+            /** Stops watching the host for `vira-dropdown-custom-content` children. */
+            cleanupObserver: undefined as undefined | (() => void),
         };
     },
-    render({state, inputs, dispatch, events, updateState, testIds, host}) {
+    init({state, updateState, host, slotNames}) {
+        state.cleanupObserver?.();
+
+        function updateHasCustomContent() {
+            updateState({
+                hasCustomContent: hasSlottedCustomContent({
+                    host,
+                    slotName: slotNames['vira-dropdown-custom-content'],
+                }),
+            });
+        }
+
+        /** The slot itself only renders while the popover is open, so `slotchange` can't be used. */
+        const observer = new MutationObserver(updateHasCustomContent);
+        observer.observe(host, {
+            childList: true,
+            attributes: true,
+            attributeFilter: ['slot'],
+        });
+        updateHasCustomContent();
+
+        updateState({
+            cleanupObserver() {
+                observer.disconnect();
+            },
+        });
+    },
+    cleanup({state, updateState}) {
+        state.cleanupObserver?.();
+        updateState({
+            cleanupObserver: undefined,
+        });
+    },
+    render({state, inputs, dispatch, events, updateState, testIds, host, slotNames}) {
+        function setDrawerOpen(isOpen: boolean) {
+            if (state.isOpen === isOpen) {
+                return;
+            }
+
+            updateState({
+                isOpen,
+                searchText: '',
+            });
+            dispatch(
+                new events.openChange({
+                    detail: isOpen,
+                }),
+            );
+        }
+
+        if (
+            (inputs.isMobileSize || state.popoverManager) &&
+            state.lastAppliedHasCustomContent !== state.hasCustomContent
+        ) {
+            updateState({
+                lastAppliedHasCustomContent: state.hasCustomContent,
+            });
+
+            if (inputs.isMobileSize) {
+                setDrawerOpen(state.hasCustomContent);
+            } else if (state.hasCustomContent) {
+                state.popoverManager?.show();
+            } else {
+                state.popoverManager?.hide();
+            }
+        }
+
         const flatOptions = inputs.options.flatMap((entry) => {
             return isViraDropdownOptionGroup(entry) ? entry.options : [entry];
         });
@@ -652,12 +808,47 @@ export const ViraDropdown = defineViraElement<
         const isMenuShown =
             state.isOpen && (!!filteredFlatOptions.length || !!inputs.noOptionsText);
 
+        /** The drawer only has a default slot, so its contents must not be assigned to another. */
+        const popoverSlotName = inputs.isMobileSize
+            ? undefined
+            : ViraPopoverTrigger.slotNames['vira-popover-trigger-popover'];
+
+        const customContentTemplate = html`
+            <div
+                class="custom-content"
+                slot=${ifDefined(popoverSlotName)}
+                ${attributes({
+                    [popoverSkipNavAttribute]: true,
+                })}
+                tabindex="-1"
+                ${testId(testIds.customContent)}
+                ${onDomCreated((element) => {
+                    /**
+                     * Showing this removes the focused menu item, which drops focus to the body and
+                     * leaves keyboard users outside the popover.
+                     */
+                    requestAnimationFrame(() => {
+                        if (
+                            element instanceof HTMLElement &&
+                            !element.matches(':focus-within') &&
+                            (host.matches(':focus-within') ||
+                                document.activeElement === document.body)
+                        ) {
+                            element.focus();
+                        }
+                    });
+                })}
+            >
+                <slot name=${slotNames['vira-dropdown-custom-content']}></slot>
+            </div>
+        `;
+
         const menuTemplate = html`
             <${ViraMenu.assign({
                 cornerStyle: ViraMenuCornerStyle.Round,
                 hoverScrollSpeed: inputs.menuHoverScrollSpeed,
             })}
-                slot=${ViraPopoverTrigger.slotNames['vira-popover-trigger-popover']}
+                slot=${ifDefined(popoverSlotName)}
                 ${listen('mousedown', (event) => {
                     updateState({
                         pressedMenuItem: findEventMenuItem(event),
@@ -738,7 +929,12 @@ export const ViraDropdown = defineViraElement<
         const triggerTemplate = html`
             <${ViraPopoverTrigger.assign({
                 ...inputs,
-                keepOpenAfterInteraction: inputs.isMultiSelect,
+                keepOpenAfterInteraction: inputs.isMultiSelect || state.hasCustomContent,
+                ...(inputs.isMobileSize
+                    ? {
+                          trigger: false,
+                      }
+                    : {}),
                 focusOnClose: true,
                 popoverOffset: {
                     vertical: -1,
@@ -783,7 +979,7 @@ export const ViraDropdown = defineViraElement<
                             !event.metaKey &&
                             !event.altKey);
 
-                    if (!searchInput || !isSearchKey) {
+                    if (!searchInput || !isSearchKey || state.hasCustomContent) {
                         return;
                     }
 
@@ -796,6 +992,11 @@ export const ViraDropdown = defineViraElement<
                      */
                     searchInput.focus();
                     state.popoverManager?.show();
+                })}
+                ${listen('click', () => {
+                    if (inputs.isMobileSize && !inputs.isDisabled) {
+                        setDrawerOpen(true);
+                    }
                 })}
                 ${listen('mouseup', () => {
                     if (state.shouldSelectOnMouseUp) {
@@ -825,7 +1026,7 @@ export const ViraDropdown = defineViraElement<
                     })}
                 >
                     ${leadingIconTemplate}
-                    ${inputs.isSearchable
+                    ${inputs.isSearchable && !inputs.isMobileSize
                         ? html`
                               ${state.isOpen ? nothing : prefixTemplate}
                               <input
@@ -938,8 +1139,81 @@ export const ViraDropdown = defineViraElement<
                         ></${ViraIcon}>
                     </span>
                 </div>
-                ${isMenuShown ? menuTemplate : nothing}
+                ${inputs.isMobileSize
+                    ? nothing
+                    : state.isOpen && state.hasCustomContent
+                      ? customContentTemplate
+                      : isMenuShown
+                        ? menuTemplate
+                        : nothing}
             </${ViraPopoverTrigger}>
+            ${inputs.isMobileSize
+                ? html`
+                      <${ViraDrawer.assign({
+                          open: state.isOpen,
+                          drawerTitle:
+                              (check.isString(inputs.label) && inputs.label) ||
+                              inputs.placeholder ||
+                              '',
+                      })}
+                          ${testId(testIds.drawer)}
+                          ${listen(ViraDrawer.events.drawerClose, () => {
+                              setDrawerOpen(false);
+                          })}
+                          ${listen(ViraMenuItem.events.activate, async () => {
+                              if (inputs.isMultiSelect) {
+                                  return;
+                              }
+                              /**
+                               * A `selectedValuesChange` listener can respond by adding custom
+                               * content, which must keep the drawer open. That content only arrives
+                               * after the listener's own render.
+                               */
+                              await wait({
+                                  milliseconds: 0,
+                              });
+                              if (
+                                  !hasSlottedCustomContent({
+                                      host,
+                                      slotName: slotNames['vira-dropdown-custom-content'],
+                                  })
+                              ) {
+                                  setDrawerOpen(false);
+                              }
+                          })}
+                      >
+                          ${state.isOpen && state.hasCustomContent
+                              ? customContentTemplate
+                              : html`
+                                    ${isMenuShown ? menuTemplate : nothing}
+                                    ${inputs.isSearchable
+                                        ? html`
+                                              <div class="drawer-search">
+                                                  <input
+                                                      class="drawer-search-input"
+                                                      type="search"
+                                                      autocomplete="off"
+                                                      spellcheck="false"
+                                                      placeholder="Search"
+                                                      aria-label="Search"
+                                                      ${testId(testIds.drawerSearchInput)}
+                                                      .value=${state.searchText}
+                                                      ${listen('input', (event) => {
+                                                          updateState({
+                                                              searchText: extractEventTarget(
+                                                                  event,
+                                                                  HTMLInputElement,
+                                                              ).value,
+                                                          });
+                                                      })}
+                                                  />
+                                              </div>
+                                          `
+                                        : nothing}
+                                `}
+                      </${ViraDrawer}>
+                  `
+                : nothing}
         `;
 
         const contentTemplate = inputs.isReadonly

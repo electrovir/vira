@@ -522,9 +522,12 @@ export const ViraButton = defineViraElement<
                 white-space: nowrap;
             }
 
-            button ${ViraIcon} + .text-template,
-            button .text-template + ${ViraIcon} {
+            button ${ViraIcon} + .text-template {
                 margin-left: 8px;
+            }
+
+            button .text-template + ${ViraIcon} {
+                margin-left: 4px;
             }
 
             ${ViraIcon} {

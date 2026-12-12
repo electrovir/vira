@@ -28,6 +28,11 @@ export type TooltipOptions = PartialWithUndefined<{
      * whatever is under it.
      */
     allowMouseInteraction: boolean;
+    /**
+     * Shows the tooltip to the right of the element (or to its left when there's no room on the
+     * right) instead of above or below it.
+     */
+    horizontal: boolean;
 }> &
     SelectFrom<PopoverOptions, {delay: true; timeout: true}>;
 
@@ -39,6 +44,7 @@ export type TooltipOptions = PartialWithUndefined<{
 export class TooltipDirective extends AsyncDirective {
     public content: HtmlInterpolation;
     public allowMouseInteraction = false;
+    public horizontal = false;
     /** Only exists while the tooltip is shown. */
     public tooltipElement: (typeof ViraTooltip)['InstanceType'] | undefined;
     public readonly popoverManager = new PopoverManager();
@@ -64,11 +70,13 @@ export class TooltipDirective extends AsyncDirective {
 
         this.content = content;
         this.allowMouseInteraction = !!options?.allowMouseInteraction;
+        this.horizontal = !!options?.horizontal;
 
         if (this.tooltipElement) {
             this.tooltipElement.assignInputs({
                 anchor,
                 allowMouseInteraction: this.allowMouseInteraction,
+                horizontal: this.horizontal,
             });
             render(content, this.tooltipElement);
         }
@@ -104,6 +112,7 @@ export class TooltipDirective extends AsyncDirective {
         this.tooltipElement.assignInputs({
             anchor,
             allowMouseInteraction: this.allowMouseInteraction,
+            horizontal: this.horizontal,
         });
         this.tooltipElement.popover = 'manual';
         this.tooltipElement.role = 'tooltip';
@@ -139,8 +148,9 @@ export class TooltipDirective extends AsyncDirective {
  * Shows a {@link ViraTooltip} with the given contents while the element that this directive is
  * attached to is hovered or focused, or as `options.trigger` describes. The tooltip is centered
  * above the element when it fits, otherwise it is aligned to the element's left or right edge, and
- * it flips below the element when there's no room above. The tooltip is inserted right after the
- * element, so styles from the element's shadow root apply to template contents.
+ * it flips below the element when there's no room above. With `options.horizontal`, the same logic
+ * places it to the element's right, then its left. The tooltip is inserted right after the element,
+ * so styles from the element's shadow root apply to template contents.
  *
  * @category Popover
  * @category Directives

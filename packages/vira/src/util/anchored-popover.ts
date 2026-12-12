@@ -1,4 +1,4 @@
-import {type PartialWithUndefined} from '@augment-vir/common';
+import {type PartialWithUndefined, type RequireOneOrNone} from '@augment-vir/common';
 import {css, unsafeCSS, type CSSResult} from 'element-vir';
 
 /**
@@ -25,10 +25,16 @@ export type AnchoredPopoverFallback = {
 } & PartialWithUndefined<{
     /** Adds `flip-block` to this entry, which mirrors it (and its block margins) vertically. */
     flipBlock: boolean;
+    /** Adds `flip-inline` to this entry, which mirrors it (and its inline margins) horizontally. */
+    flipInline: boolean;
 }>;
 
-function createFallbackEntry({name, flipBlock}: Readonly<AnchoredPopoverFallback>) {
-    return flipBlock ? `--${name} flip-block` : `--${name}`;
+function createFallbackEntry({name, flipBlock, flipInline}: Readonly<AnchoredPopoverFallback>) {
+    return [
+        `--${name}`,
+        ...(flipBlock ? ['flip-block'] : []),
+        ...(flipInline ? ['flip-inline'] : []),
+    ].join(' ');
 }
 
 /**
@@ -41,23 +47,34 @@ function createFallbackEntry({name, flipBlock}: Readonly<AnchoredPopoverFallback
  */
 export function createAnchoredPopoverStyles({
     selector,
+    hostClass,
     fallbacks,
 }: Readonly<
     {
         fallbacks: ReadonlyArray<Readonly<AnchoredPopoverFallback>>;
-    } & PartialWithUndefined<{
+    } & RequireOneOrNone<{
         /** Selects the popover element. Omit this when the host element itself is the popover. */
         selector: CSSResult | string;
+        /**
+         * For a host element that is itself the popover: applies `fallbacks` only while the host
+         * has this class, so a host class can swap in its own `fallbacks`.
+         */
+        hostClass: CSSResult | string;
     }>
 >) {
     const fallbackEntries = fallbacks.map((fallback) => createFallbackEntry(fallback));
     const retryClass = unsafeCSS(anchoredPopoverRetryClass);
+    const hostClassSelector = hostClass ? `.${String(hostClass)}` : '';
+    const popoverSelector = unsafeCSS(selector || ':host');
+    const fallbacksSelector = selector
+        ? popoverSelector
+        : unsafeCSS(hostClass ? `:host(${hostClassSelector})` : ':host');
 
     return css`
         /*
             Anchored through showPopover({source}).
         */
-        ${selector ? unsafeCSS(selector) : unsafeCSS(':host')} {
+        ${popoverSelector} {
             /*
                 position-anchor is set explicitly because its initial value differs between browsers.
             */
@@ -72,7 +89,9 @@ export function createAnchoredPopoverStyles({
             overflow: visible;
             background: none;
             color: inherit;
+        }
 
+        ${fallbacksSelector} {
             position-try-fallbacks: ${unsafeCSS(fallbackEntries.join(', ') || 'none')};
         }
 
@@ -87,7 +106,7 @@ export function createAnchoredPopoverStyles({
             ? css`
                   ${unsafeCSS(selector)}.${retryClass}
               `
-            : unsafeCSS(`:host(.${anchoredPopoverRetryClass})`)} {
+            : unsafeCSS(`:host(${hostClassSelector}.${anchoredPopoverRetryClass})`)} {
             position-try-fallbacks: ${unsafeCSS(
                 [
                     ...fallbackEntries,

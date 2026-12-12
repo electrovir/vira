@@ -100,14 +100,7 @@ export type PopoverHoverAreaParams = Readonly<
     >
 >;
 
-/**
- * The corners, in winding order, of the area that keeps a hover popover open: the popover, the
- * anchor, and the cone from the popover's edge facing the anchor to the anchor's edge facing the
- * popover. Assumes the popover is above or below the anchor.
- *
- * @category Internal
- */
-export function getPopoverHoverArea({anchorRect, popoverRect}: PopoverHoverAreaParams) {
+function getHoverAreaAboveOrBelow({anchorRect, popoverRect}: PopoverHoverAreaParams) {
     const isPopoverAbove =
         popoverRect.top + popoverRect.bottom < anchorRect.top + anchorRect.bottom;
     const popoverFarY = isPopoverAbove ? popoverRect.top : popoverRect.bottom;
@@ -149,6 +142,43 @@ export function getPopoverHoverArea({anchorRect, popoverRect}: PopoverHoverAreaP
             y: popoverNearY,
         },
     ];
+}
+
+function transposeRect({top, right, bottom, left}: PopoverHoverAreaParams['anchorRect']) {
+    return {
+        top: left,
+        right: bottom,
+        bottom: right,
+        left: top,
+    };
+}
+
+/**
+ * The corners, in winding order, of the area that keeps a hover popover open: the popover, the
+ * anchor, and the cone from the popover's edge facing the anchor to the anchor's edge facing the
+ * popover.
+ *
+ * @category Internal
+ */
+export function getPopoverHoverArea({anchorRect, popoverRect}: PopoverHoverAreaParams) {
+    const isPopoverBeside =
+        Math.max(popoverRect.left - anchorRect.right, anchorRect.left - popoverRect.right) >
+        Math.max(popoverRect.top - anchorRect.bottom, anchorRect.top - popoverRect.bottom);
+
+    return isPopoverBeside
+        ? getHoverAreaAboveOrBelow({
+              anchorRect: transposeRect(anchorRect),
+              popoverRect: transposeRect(popoverRect),
+          }).map(({x, y}) => {
+              return {
+                  x: y,
+                  y: x,
+              };
+          })
+        : getHoverAreaAboveOrBelow({
+              anchorRect,
+              popoverRect,
+          });
 }
 
 /**

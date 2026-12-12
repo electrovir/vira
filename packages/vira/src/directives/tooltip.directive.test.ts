@@ -88,6 +88,8 @@ async function setupTooltipTest(
                 anchorRect: anchor.getBoundingClientRect(),
                 caretDownRect: getCaretRect('caret-down'),
                 caretUpRect: getCaretRect('caret-up'),
+                caretLeftRect: getCaretRect('caret-left'),
+                caretRightRect: getCaretRect('caret-right'),
             };
         },
     };
@@ -173,6 +175,113 @@ describe('tooltip', () => {
         assert.isApproximately(caretUpRect.bottom, popoverRect.top, 1);
         assert.isApproximately(caretUpRect.height, 5, 1);
         assert.strictEquals(caretDownRect.height, 0);
+    });
+
+    it('shows a horizontal tooltip vertically centered right of the anchor', async () => {
+        const {hover} = await setupTooltipTest(
+            css`
+                top: 200px;
+                left: 200px;
+            `,
+            'Tooltip text',
+            {
+                horizontal: true,
+            },
+        );
+
+        const {popoverRect, anchorRect, caretLeftRect, caretRightRect, caretDownRect, caretUpRect} =
+            await hover();
+
+        assert.isApproximately(popoverRect.left, anchorRect.right + 7, 1);
+        assert.isApproximately(
+            popoverRect.top + popoverRect.height / 2,
+            anchorRect.top + anchorRect.height / 2,
+            1,
+        );
+        assert.isApproximately(caretLeftRect.right, popoverRect.left, 1);
+        assert.isApproximately(caretLeftRect.width, 5, 1);
+        assert.isApproximately(
+            caretLeftRect.top + caretLeftRect.height / 2,
+            anchorRect.top + anchorRect.height / 2,
+            1,
+        );
+        assert.deepEquals(
+            [
+                caretRightRect.width,
+                caretDownRect.height,
+                caretUpRect.height,
+            ],
+            [
+                0,
+                0,
+                0,
+            ],
+        );
+    });
+
+    it('keeps a horizontal tooltip right of the anchor on a right-to-left page', async () => {
+        document.documentElement.dir = 'rtl';
+
+        try {
+            const {hover} = await setupTooltipTest(
+                css`
+                    top: 200px;
+                    left: 200px;
+                `,
+                'Tooltip text',
+                {
+                    horizontal: true,
+                },
+            );
+
+            const {popoverRect, anchorRect} = await hover();
+
+            assert.isApproximately(popoverRect.left, anchorRect.right + 7, 1);
+        } finally {
+            document.documentElement.removeAttribute('dir');
+        }
+    });
+
+    it('flips a horizontal tooltip left of an anchor at the right of the viewport', async () => {
+        const {hover} = await setupTooltipTest(
+            css`
+                top: 200px;
+                right: 5px;
+            `,
+            'Tooltip text',
+            {
+                horizontal: true,
+            },
+        );
+
+        const {popoverRect, anchorRect, caretLeftRect, caretRightRect} = await hover();
+
+        assert.isApproximately(popoverRect.right, anchorRect.left - 7, 1);
+        assert.isApproximately(caretRightRect.left, popoverRect.right, 1);
+        assert.isApproximately(caretRightRect.width, 5, 1);
+        assert.strictEquals(caretLeftRect.width, 0);
+    });
+
+    it('aligns a horizontal tooltip to the top edge of an anchor at the top of the viewport', async () => {
+        const {hover} = await setupTooltipTest(
+            css`
+                top: 2px;
+                left: 200px;
+            `,
+            html`
+                Tall
+                <br />
+                tooltip
+            `,
+            {
+                horizontal: true,
+            },
+        );
+
+        const {popoverRect, anchorRect} = await hover();
+
+        assert.isApproximately(popoverRect.left, anchorRect.right + 7, 1);
+        assert.isApproximately(popoverRect.top, anchorRect.top, 1);
     });
 
     it('renders template contents styled by the parent and updates them while shown', async () => {

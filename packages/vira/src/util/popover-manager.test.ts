@@ -215,4 +215,53 @@ describe(isPointInPopoverHoverArea.name, () => {
             ],
         );
     });
+
+    it('uses a sideways cone for a popover beside the anchor', () => {
+        const besideRects = {
+            anchorRect: {
+                top: 100,
+                bottom: 120,
+                left: 100,
+                right: 120,
+            },
+            popoverRect: {
+                top: 50,
+                bottom: 170,
+                left: 140,
+                right: 240,
+            },
+        };
+
+        assert.deepEquals(
+            [
+                {
+                    x: 130,
+                    y: 110,
+                },
+                {
+                    x: 200,
+                    y: 60,
+                },
+                {
+                    x: 130,
+                    y: 70,
+                },
+                {
+                    x: 110,
+                    y: 130,
+                },
+            ].map((point) => {
+                return isPointInPopoverHoverArea({
+                    ...besideRects,
+                    point,
+                });
+            }),
+            [
+                true,
+                true,
+                false,
+                false,
+            ],
+        );
+    });
 });

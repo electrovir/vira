@@ -60,6 +60,20 @@ export const viraTooltipBookPage = defineBookPage({
             },
         });
         defineExample({
+            title: 'horizontal',
+            render() {
+                return html`
+                    <${ViraButton.assign({
+                        text: 'Beside',
+                    })}
+                        ${tooltip('Shown to the right, or to the left when the right is full.', {
+                            horizontal: true,
+                        })}
+                    ></${ViraButton}>
+                `;
+            },
+        });
+        defineExample({
             title: 'styled by parent',
             styles: css`
                 .highlight {

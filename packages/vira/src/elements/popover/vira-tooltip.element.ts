@@ -55,6 +55,41 @@ const shiftedStyles = css`
     justify-self: anchor-center;
 `;
 
+/** {@link centeredStyles} rotated to put the tooltip right of the anchor, centered vertically. */
+const horizontalCenteredStyles = css`
+    position-area: right span-all;
+    left: auto;
+    right: auto;
+    top: max(0px, 2 * anchor(center) - 100%);
+    bottom: max(0px, 2 * anchor(center) - 100%);
+    justify-self: normal;
+    align-self: unsafe center;
+`;
+
+/** `unsafe` for the same reason as {@link centeredStyles}. */
+const topAlignedStyles = css`
+    position-area: right span-bottom;
+    inset: auto;
+    justify-self: normal;
+    align-self: unsafe start;
+`;
+
+/** `unsafe` for the same reason as {@link centeredStyles}. */
+const bottomAlignedStyles = css`
+    position-area: right span-top;
+    inset: auto;
+    justify-self: normal;
+    align-self: unsafe end;
+`;
+
+/** {@link shiftedStyles} rotated to put the tooltip right of the anchor. */
+const horizontalShiftedStyles = css`
+    position-area: right span-all;
+    inset: auto;
+    justify-self: normal;
+    align-self: anchor-center;
+`;
+
 /**
  * The popover rendered by the `tooltip` directive. The element itself is the popover, centered
  * above `anchor` when there's room. Its children are the tooltip contents.
@@ -68,12 +103,20 @@ export const ViraTooltip = defineViraElement<
     } & PartialWithUndefined<{
         /** Lets the pointer select the tooltip's text and click its contents. */
         allowMouseInteraction: boolean;
+        /**
+         * Puts the tooltip to the right of `anchor` (or to its left when there's no room on the
+         * right) instead of above or below it.
+         */
+        horizontal: boolean;
     }>
 >()({
     tagName: 'vira-tooltip',
     hostClasses: {
         'vira-tooltip-allow-mouse-interaction'({inputs}) {
             return !!inputs.allowMouseInteraction;
+        },
+        'vira-tooltip-horizontal'({inputs}) {
+            return !!inputs.horizontal;
         },
     },
     /**
@@ -127,6 +170,44 @@ export const ViraTooltip = defineViraElement<
                 ],
             })}
 
+            ${createAnchoredPopoverStyles({
+                hostClass: hostClasses['vira-tooltip-horizontal'].name,
+                fallbacks: [
+                    {
+                        name: 'vira-tooltip-right-top-aligned',
+                        styles: topAlignedStyles,
+                    },
+                    {
+                        name: 'vira-tooltip-right-bottom-aligned',
+                        styles: bottomAlignedStyles,
+                    },
+                    {
+                        name: 'vira-tooltip-left-centered',
+                        styles: horizontalCenteredStyles,
+                        flipInline: true,
+                    },
+                    {
+                        name: 'vira-tooltip-left-top-aligned',
+                        styles: topAlignedStyles,
+                        flipInline: true,
+                    },
+                    {
+                        name: 'vira-tooltip-left-bottom-aligned',
+                        styles: bottomAlignedStyles,
+                        flipInline: true,
+                    },
+                    {
+                        name: 'vira-tooltip-right-shifted',
+                        styles: horizontalShiftedStyles,
+                    },
+                    {
+                        name: 'vira-tooltip-left-shifted',
+                        styles: horizontalShiftedStyles,
+                        flipInline: true,
+                    },
+                ],
+            })}
+
             :host {
                 anchor-name: --vira-tooltip;
                 color: ${cssVars['vira-tooltip-foreground-color'].value};
@@ -149,6 +230,12 @@ export const ViraTooltip = defineViraElement<
                 pointer-events: none;
             }
 
+            ${hostClasses['vira-tooltip-horizontal'].selector} {
+                ${horizontalCenteredStyles}
+                margin-bottom: 0;
+                margin-left: 7px;
+            }
+
             ${hostClasses['vira-tooltip-allow-mouse-interaction'].selector} {
                 pointer-events: auto;
                 user-select: text;
@@ -169,27 +256,46 @@ export const ViraTooltip = defineViraElement<
                 padding: 0;
                 border: none;
                 height: auto;
-                width: 10px;
-                left: calc(anchor(center) - 5px);
+                width: auto;
                 background-color: ${cssVars['vira-tooltip-background-color'].value};
                 pointer-events: none;
             }
 
             /*
             Each caret spans the gap between the tooltip and the anchor on its own side, so the caret
-            on the side without the tooltip gets a negative height, which renders as nothing. This
+            on each side without the tooltip gets a negative size, which renders as nothing. This
             follows the tooltip's position-try-fallbacks choice without knowing which one won.
         */
             .caret-down {
+                width: 10px;
+                left: calc(anchor(center) - 5px);
                 top: anchor(--vira-tooltip bottom);
                 bottom: calc(anchor(top) + 2px);
                 clip-path: polygon(0 0, 100% 0, 50% 100%);
             }
 
             .caret-up {
+                width: 10px;
+                left: calc(anchor(center) - 5px);
                 bottom: anchor(--vira-tooltip top);
                 top: calc(anchor(bottom) + 2px);
                 clip-path: polygon(50% 0, 100% 100%, 0 100%);
+            }
+
+            .caret-left {
+                height: 10px;
+                top: calc(anchor(center) - 5px);
+                right: anchor(--vira-tooltip left);
+                left: calc(anchor(right) + 2px);
+                clip-path: polygon(0 50%, 100% 0, 100% 100%);
+            }
+
+            .caret-right {
+                height: 10px;
+                top: calc(anchor(center) - 5px);
+                left: anchor(--vira-tooltip right);
+                right: calc(anchor(left) + 2px);
+                clip-path: polygon(0 0, 100% 50%, 0 100%);
             }
         `;
     },
@@ -214,6 +320,8 @@ export const ViraTooltip = defineViraElement<
             <slot></slot>
             <div class="caret caret-down" popover="manual"></div>
             <div class="caret caret-up" popover="manual"></div>
+            <div class="caret caret-left" popover="manual"></div>
+            <div class="caret caret-right" popover="manual"></div>
         `;
     },
 });

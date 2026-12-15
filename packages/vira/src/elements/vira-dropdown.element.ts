@@ -23,6 +23,7 @@ import {createFocusStyles} from '../styles/focus.js';
 import {viraFormCssVars} from '../styles/form-styles.js';
 import {ViraSize, viraSizeHeights} from '../styles/form-variants.js';
 import {noNativeFormStyles, noUserSelect, viraAnimationDurations} from '../styles/index.js';
+import {viraTheme} from '../styles/vira-color-theme.js';
 import {defineViraElement} from '../util/define-vira-element.js';
 import {fuzzyMatch} from '../util/fuzzy-match.js';
 import {menuGroupLabelStyles, renderMenuItemEntries} from '../util/menu-helpers.js';
@@ -226,9 +227,7 @@ export const ViraDropdown = defineViraElement<
                 ViraMenuItem.hostClasses['vira-menu-item-enabled'],
             )}.${unsafeCSS(
                 ViraMenuItem.hostClasses['vira-menu-item-default-styles'],
-            )}:hover:not(:active),
-            ${ViraPopoverTrigger}:has(.search-input:focus)
-                ${ViraMenuItem}.option-group-label:hover:not(:active) {
+            )}:hover:not(:active) {
                 background-color: ${viraFormCssVars['vira-form-selection-hover-color'].value};
             }
 
@@ -353,8 +352,11 @@ export const ViraDropdown = defineViraElement<
                 ${ViraMenuItem.cssVars['vira-menu-item-padding'].name}: 8px 12px 4px 0;
                 cursor: pointer;
 
-                &:focus {
+                &:focus,
+                ${ViraPopoverTrigger}:has(.search-input:focus) &:hover:not(:active) {
                     background-color: ${viraFormCssVars['vira-form-selection-hover-color'].value};
+                    /** The placeholder grey drops below placeholder contrast on this background. */
+                    color: ${viraTheme.colors['vira-grey-foreground-header'].foreground.value};
                 }
             }
 
@@ -437,7 +439,8 @@ export const ViraDropdown = defineViraElement<
             } else if (event.type === 'mousedown') {
                 event.preventDefault();
                 shouldRefocusSearchInput = true;
-            } else {
+            } else if (event.target instanceof ViraMenuItem) {
+                /** Content inside a menu item keeps its own hover listeners. */
                 event.stopPropagation();
             }
         }
@@ -961,6 +964,15 @@ export const ViraDropdown = defineViraElement<
                                           event.key === 'ArrowUp'
                                       ) {
                                           event.preventDefault();
+                                          /**
+                                           * Hovering doesn't focus options while typing, so start
+                                           * navigating from the hovered one.
+                                           */
+                                          host.shadowRoot
+                                              .querySelector<HTMLElement>(
+                                                  `${ViraMenuItem.tagName}:hover`,
+                                              )
+                                              ?.focus();
                                           state.navController?.navigate({
                                               direction:
                                                   event.key === 'ArrowDown'

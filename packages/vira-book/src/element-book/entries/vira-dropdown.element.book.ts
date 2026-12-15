@@ -15,6 +15,7 @@ import {
     ViraSize,
     allIconsByName,
     createSizedIcon,
+    tooltip,
     viraColorPalette,
 } from 'vira';
 import {elementsBookPage} from '../top-level-pages.js';
@@ -267,6 +268,20 @@ const examples: ReadonlyArray<{
         inputs: {
             isSearchable: true,
             options: colorDropdownOptions,
+        },
+    },
+    {
+        title: 'searchable options with tooltips',
+        inputs: {
+            isSearchable: true,
+            options: exampleDropdownOptions.map((option) => {
+                return {
+                    ...option,
+                    labelTemplate: html`
+                        <span ${tooltip(`Tooltip for ${option.label}`)}>${option.label}</span>
+                    `,
+                };
+            }),
         },
     },
     {

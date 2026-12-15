@@ -8,9 +8,11 @@ import {
 } from '@augment-vir/common';
 import {describe, it, testWeb} from '@augment-vir/test';
 import {extractElementText, queryThroughShadow, waitForAnimationFrame} from '@augment-vir/web';
+import {calculateContrast} from '@electrovir/color';
 import {resetMouse, sendKeys, sendMouse} from '@web/test-runner-commands';
 import {css, html, listen, testIdSelector} from 'element-vir';
 import {setCssVarValue} from 'lit-css-vars';
+import {tooltip} from '../directives/tooltip.directive.js';
 import {internalLucideIcons} from '../icons/internal-lucide-icons.js';
 import {createSizedIcon} from '../icons/sized-icon.js';
 import {viraFormCssVars} from '../styles/form-styles.js';
@@ -22,6 +24,7 @@ import {
 import {ViraMenuItem} from './popover/vira-menu-item.element.js';
 import {ViraMenu} from './popover/vira-menu.element.js';
 import {ViraPopoverTrigger} from './popover/vira-popover-trigger.element.js';
+import {ViraTooltip} from './popover/vira-tooltip.element.js';
 import {ViraDrawer} from './vira-drawer.element.js';
 import {ViraDropdown} from './vira-dropdown.element.js';
 import {ViraInput} from './vira-input.element.js';
@@ -1352,10 +1355,76 @@ describe(ViraDropdown.tagName, () => {
                 await testWeb.moveMouseTo(assertWrap.isDefined(hoveredHeader));
                 await waitForAnimationFrame();
 
+                const hoveredStyles = getComputedStyle(assertWrap.isDefined(hoveredHeader));
+
                 assert.notStrictEquals(
-                    getComputedStyle(assertWrap.isDefined(hoveredHeader)).backgroundColor,
+                    hoveredStyles.backgroundColor,
                     getComputedStyle(assertWrap.isDefined(otherHeader)).backgroundColor,
                 );
+                /** At least the placeholder contrast level. */
+                assert.isAbove(
+                    Math.abs(
+                        calculateContrast({
+                            foreground: hoveredStyles.color,
+                            background: hoveredStyles.backgroundColor,
+                        }).contrast,
+                    ),
+                    30,
+                );
+            } finally {
+                await resetMouse();
+            }
+        });
+
+        it('opens a tooltip inside an option while the input is focused', async () => {
+            const {instance, searchInput, findMenu} = await setupSearchTest({
+                options: [
+                    {
+                        value: '0',
+                        label: 'Option A',
+                        labelTemplate: html`
+                            <span class="tooltip-anchor" ${tooltip('Tooltip text')}>Option A</span>
+                        `,
+                    },
+                ],
+            });
+
+            try {
+                await testWeb.click(searchInput);
+                await waitUntil.isTruthy(findMenu);
+
+                await testWeb.moveMouseTo(
+                    assertWrap.isDefined(queryThroughShadow(instance, '.tooltip-anchor')),
+                );
+
+                await waitUntil.isTruthy(() => {
+                    return queryThroughShadow(instance, ViraTooltip.tagName)?.matches(
+                        ':popover-open',
+                    );
+                });
+                assert.isTrue(searchInput.matches(':focus'));
+            } finally {
+                await resetMouse();
+            }
+        });
+
+        it('starts arrow key navigation from the hovered option', async () => {
+            const {instance, searchInput, findMenu} = await setupSearchTest();
+
+            try {
+                await testWeb.click(searchInput);
+                await waitUntil.isTruthy(findMenu);
+
+                const options = queryThroughShadow(instance, ViraMenuItem.tagName, {
+                    all: true,
+                });
+
+                await testWeb.moveMouseTo(assertWrap.isDefined(options[1]));
+                await sendKeys({
+                    press: 'ArrowDown',
+                });
+
+                await waitUntil.isTrue(() => options[2]?.matches(':focus') ?? false);
             } finally {
                 await resetMouse();
             }

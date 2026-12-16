@@ -67,7 +67,7 @@ const horizontalCenteredStyles = css`
 `;
 
 /** `unsafe` for the same reason as {@link centeredStyles}. */
-const topAlignedStyles = css`
+const horizontalTopAlignedStyles = css`
     position-area: right span-bottom;
     inset: auto;
     justify-self: normal;
@@ -75,7 +75,7 @@ const topAlignedStyles = css`
 `;
 
 /** `unsafe` for the same reason as {@link centeredStyles}. */
-const bottomAlignedStyles = css`
+const horizontalBottomAlignedStyles = css`
     position-area: right span-top;
     inset: auto;
     justify-self: normal;
@@ -175,11 +175,11 @@ export const ViraTooltip = defineViraElement<
                 fallbacks: [
                     {
                         name: 'vira-tooltip-right-top-aligned',
-                        styles: topAlignedStyles,
+                        styles: horizontalTopAlignedStyles,
                     },
                     {
                         name: 'vira-tooltip-right-bottom-aligned',
-                        styles: bottomAlignedStyles,
+                        styles: horizontalBottomAlignedStyles,
                     },
                     {
                         name: 'vira-tooltip-left-centered',
@@ -188,12 +188,12 @@ export const ViraTooltip = defineViraElement<
                     },
                     {
                         name: 'vira-tooltip-left-top-aligned',
-                        styles: topAlignedStyles,
+                        styles: horizontalTopAlignedStyles,
                         flipInline: true,
                     },
                     {
                         name: 'vira-tooltip-left-bottom-aligned',
-                        styles: bottomAlignedStyles,
+                        styles: horizontalBottomAlignedStyles,
                         flipInline: true,
                     },
                     {

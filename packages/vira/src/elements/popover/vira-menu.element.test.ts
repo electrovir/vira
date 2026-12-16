@@ -143,6 +143,35 @@ describe(ViraMenu.tagName, () => {
         );
     });
 
+    it('keeps its own font inside a trigger with a different font', async () => {
+        const fixture = await testWeb.render(html`
+            <div>
+                <${ViraMenu}></${ViraMenu}>
+                <div
+                    style=${css`
+                        font-size: 40px;
+                        font-weight: 700;
+                        letter-spacing: 5px;
+                    `}
+                >
+                    <${ViraMenu}></${ViraMenu}>
+                </div>
+            </div>
+        `);
+
+        const menuFonts = [...fixture.querySelectorAll(ViraMenu.tagName)].map((menu) => {
+            const style = getComputedStyle(menu);
+            return {
+                fontSize: style.fontSize,
+                fontWeight: style.fontWeight,
+                letterSpacing: style.letterSpacing,
+            };
+        });
+        assert.isLengthExactly(menuFonts, 2);
+
+        assert.deepEquals(menuFonts[1], menuFonts[0]);
+    });
+
     it('stops clicks on an arrow from bubbling out of the menu', async () => {
         const {downArrow, events} = await setupMenuTest(50);
 

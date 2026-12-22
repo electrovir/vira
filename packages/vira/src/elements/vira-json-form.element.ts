@@ -7,6 +7,7 @@ import {
     type PartialWithUndefined,
 } from '@augment-vir/common';
 import {css, defineElementEvent, html, listen, nothing, type HTMLTemplateResult} from 'element-vir';
+import {checkValidShape} from 'object-shape-tester';
 import {internalLucideIcons} from '../icons/internal-lucide-icons.js';
 import {viraFontCssVars} from '../styles/font.js';
 import {viraFormCssVars} from '../styles/form-styles.js';
@@ -33,6 +34,7 @@ import {
     pickBranchForType,
     setValueAtPath,
     validateAgainstSchema,
+    viraJsonObjectShape,
     ViraJsonType,
     viraJsonTypeLabels,
     type SchemaResolveContext,
@@ -285,7 +287,7 @@ export const ViraJsonForm = defineViraElement<
             if (current && allowedTypes.includes(current)) {
                 return current;
             }
-            return allowedTypes[0] ?? ViraJsonType.String;
+            return allowedTypes[0] || ViraJsonType.String;
         }
 
         function setPendingType(pathKey: string, type: ViraJsonType) {
@@ -750,7 +752,7 @@ export const ViraJsonForm = defineViraElement<
                 : missingDefinedKeys.map((key) => {
                       const childSchema = definedProperties[key];
                       const childAllowed = getAllowedJsonTypes(childSchema, resolveContext);
-                      const addType = childAllowed[0] ?? ViraJsonType.String;
+                      const addType = childAllowed[0] || ViraJsonType.String;
                       return html`
                           <${ViraButton.assign({
                               text: `"${key}"`,
@@ -771,7 +773,7 @@ export const ViraJsonForm = defineViraElement<
                       `;
                   });
 
-            const pendingKey = state.pendingKeys[pathKey] ?? '';
+            const pendingKey = state.pendingKeys[pathKey] || '';
             const trimmedPendingKey = pendingKey.trim();
             const canAddArbitraryField = !!trimmedPendingKey && !(trimmedPendingKey in value);
             const additionalAllowedTypes = additional.allowed
@@ -1039,7 +1041,7 @@ export const ViraJsonForm = defineViraElement<
 
             if (check.isArray(value)) {
                 return renderArrayGroup(path, value, narrowedSchema);
-            } else if (check.isObject(value)) {
+            } else if (checkValidShape(value, viraJsonObjectShape)) {
                 return renderObjectGroup(path, value, narrowedSchema);
             }
 
@@ -1073,7 +1075,7 @@ export const ViraJsonForm = defineViraElement<
 
             const switcherSelected = allowedTypes.includes(concreteType)
                 ? concreteType
-                : (allowedTypes[0] ?? concreteType);
+                : allowedTypes[0] || concreteType;
             const switcherOptions: ReadonlyArray<ViraDropdownOption> = allowedTypes.map((type) => {
                 return {
                     value: type,
@@ -1120,7 +1122,9 @@ export const ViraJsonForm = defineViraElement<
         `;
 
         if (state.showRaw) {
-            const rawText = state.rawDraft ?? JSON.stringify(inputs.value, undefined, 4);
+            const rawText = check.isString(state.rawDraft)
+                ? state.rawDraft
+                : JSON.stringify(inputs.value, undefined, 4);
             return html`
                 ${toolbarTemplate}
                 <${ViraTextArea.assign({

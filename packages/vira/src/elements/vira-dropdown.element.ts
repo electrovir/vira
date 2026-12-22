@@ -727,7 +727,7 @@ export const ViraDropdown = defineViraElement<
                                   event.stopPropagation();
                               })}
                           >
-                              ${inputs.hiddenOptionsText?.(hiddenOptionsCount) ??
+                              ${inputs.hiddenOptionsText?.(hiddenOptionsCount) ||
                               `+${hiddenOptionsCount}, type to narrow your search`}
                           </div>
                       `
@@ -932,7 +932,7 @@ export const ViraDropdown = defineViraElement<
 
                     <span class="trigger-icon-wrapper">
                         <${ViraIcon.assign({
-                            icon: inputs.triggerIcon ?? defaultTriggerIcon,
+                            icon: inputs.triggerIcon || defaultTriggerIcon,
                         })}
                             class="trigger-icon"
                         ></${ViraIcon}>

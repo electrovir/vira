@@ -1,5 +1,5 @@
 import {assertWrap, check} from '@augment-vir/assert';
-import {type PartialWithUndefined} from '@augment-vir/common';
+import {type PartialWithUndefined, type SelectFrom} from '@augment-vir/common';
 import {walkActiveElement} from '@augment-vir/web';
 import {type AnyDuration, convertDuration, type Duration, type DurationUnit} from 'date-vir';
 import {type Coords, NavActivateEvent, type NavController, NavDirection} from 'device-navigation';
@@ -96,7 +96,7 @@ export type Point = {
 export type PopoverHoverAreaParams = Readonly<
     Record<
         'anchorRect' | 'popoverRect',
-        Readonly<Pick<DOMRectReadOnly, 'top' | 'right' | 'bottom' | 'left'>>
+        Readonly<SelectFrom<DOMRectReadOnly, {top: true; right: true; bottom: true; left: true}>>
     >
 >;
 

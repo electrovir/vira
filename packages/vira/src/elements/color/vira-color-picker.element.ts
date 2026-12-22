@@ -1,6 +1,6 @@
 /* node:coverage disable */
 
-import {checkWrap} from '@augment-vir/assert';
+import {check, checkWrap} from '@augment-vir/assert';
 import {getObjectTypedValues, type PartialWithUndefined} from '@augment-vir/common';
 import {
     ColorFormatName,
@@ -174,7 +174,9 @@ export const ViraColorPicker = defineElement<
             : new Color(inputs.color || 'black');
         const formatDefinition = colorFormats[state.selectedFormatName];
 
-        const rawInput = state.rawInput ?? color.toCss()[formatDefinition.rawSyntax];
+        const rawInput = check.isString(state.rawInput)
+            ? state.rawInput
+            : color.toCss()[formatDefinition.rawSyntax];
 
         const rawInputTemplate = html`
             <div class="raw-input-wrapper">

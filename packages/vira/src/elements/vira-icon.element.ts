@@ -1,4 +1,4 @@
-import {addPx} from '@augment-vir/common';
+import {addPx, type SelectFrom} from '@augment-vir/common';
 import {css} from 'element-vir';
 import {type ViraIconSvg} from '../icons/icon-svg.js';
 import {defineViraElement} from '../util/define-vira-element.js';
@@ -11,7 +11,7 @@ import {defineViraElement} from '../util/define-vira-element.js';
  * @see https://electrovir.github.io/vira/book/elements/vira-icon
  */
 export const ViraIcon = defineViraElement<{
-    icon: Pick<ViraIconSvg, 'svgTemplate' | 'size'> | undefined;
+    icon: SelectFrom<ViraIconSvg, {svgTemplate: true; size: true}> | undefined;
     /** Ignores the given icon's embedded size and causes the <svg> element to fill its parent. */
     fitContainer?: boolean | undefined;
 }>()({

@@ -1,5 +1,5 @@
 import {assertWrap} from '@augment-vir/assert';
-import {type PartialWithUndefined} from '@augment-vir/common';
+import {type PartialWithUndefined, type SelectFrom} from '@augment-vir/common';
 import {
     assertIsElementPartInfo,
     AsyncDirective,
@@ -29,7 +29,7 @@ export type TooltipOptions = PartialWithUndefined<{
      */
     allowMouseInteraction: boolean;
 }> &
-    Pick<PopoverOptions, 'delay' | 'timeout'>;
+    SelectFrom<PopoverOptions, {delay: true; timeout: true}>;
 
 /**
  * The directive class behind {@link tooltip}.

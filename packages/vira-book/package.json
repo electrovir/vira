@@ -16,8 +16,8 @@
         "test": "exit 0"
     },
     "dependencies": {
-        "@augment-vir/assert": "^32.7.1",
-        "@augment-vir/common": "^32.7.1",
+        "@augment-vir/assert": "^32.10.0",
+        "@augment-vir/common": "^32.10.0",
         "@electrovir/color": "^2.0.0",
         "@theme-vir/element-book": "^29.0.3",
         "date-vir": "^9.4.1",
@@ -34,7 +34,7 @@
         "markdown-code-example-inserter": "^3.1.2",
         "typedoc": "^0.28.20",
         "typescript": "^6.0.3",
-        "vite": "^8.3.8",
+        "vite": "^8.4.4",
         "vite-tsconfig-paths": "^6.1.1"
     },
     "engines": {

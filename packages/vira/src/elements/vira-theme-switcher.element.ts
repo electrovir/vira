@@ -31,7 +31,12 @@ const defaultThemeLabels: Readonly<Record<ViraThemeSelection, string>> = {
  *
  * @category Internal
  */
-export type ViraThemeSwitcherClient = Pick<ViraThemeClient, 'getCurrentTheme' | 'setSelectedTheme'>;
+export type ViraThemeSwitcherClient = {
+    /** The currently selected theme. */
+    getCurrentTheme: ViraThemeClient['getCurrentTheme'];
+    /** Set the selected theme. */
+    setSelectedTheme: ViraThemeClient['setSelectedTheme'];
+};
 
 /**
  * A row of buttons for selecting a {@link ViraThemeSelection} (light, dark, or auto). Clicking a

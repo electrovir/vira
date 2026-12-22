@@ -21,7 +21,15 @@ import {defineViraElement} from '../util/define-vira-element.js';
  */
 export type ViraLinkRoute = Readonly<{
     route: SpaRoute<any, any, any>;
-    router: Pick<SpaRouter<any, any, any>, 'createRouteUrl' | 'setRouteOnDirectNavigation'>;
+    router: {
+        /** Creates the link's `href` from `route`. */
+        createRouteUrl: SpaRouter<any, any, any>['createRouteUrl'];
+        /**
+         * Navigates to `route` on a plain click and returns whether it did. Other clicks, such as
+         * opening the link in a new tab, are left to the browser.
+         */
+        setRouteOnDirectNavigation: SpaRouter<any, any, any>['setRouteOnDirectNavigation'];
+    };
     scrollToTop?: boolean;
 }>;
 

@@ -568,7 +568,7 @@ export const viraTabsBookPage = defineBookPage({
                             router: mockRouter,
                             currentRoute: selectedGroupedRoute,
                             color: ViraColorVariant.Plain,
-                            barDirection: barDirection ?? ViraTabsBarDirection.Left,
+                            barDirection: barDirection || ViraTabsBarDirection.Left,
                             shouldRotateLabels,
                         })}></${ViraTabs}>
                     `;

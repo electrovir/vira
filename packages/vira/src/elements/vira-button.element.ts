@@ -1,4 +1,9 @@
-import {arrayToObject, getObjectTypedKeys, type PartialWithUndefined} from '@augment-vir/common';
+import {
+    arrayToObject,
+    getObjectTypedKeys,
+    type PartialWithUndefined,
+    type SelectFrom,
+} from '@augment-vir/common';
 import {ContrastLevelName} from '@electrovir/color/dist/data/contrast/contrast.js';
 import {css, html, nothing, unsafeCSS, type CSSResult, type HtmlInterpolation} from 'element-vir';
 import {type SingleCssVarDefinition} from 'lit-css-vars';
@@ -25,7 +30,7 @@ import {viraThemeByKeys, ViraThemeColorName} from '../styles/vira-color-theme-ob
 import {defineViraElement} from '../util/define-vira-element.js';
 import {ViraIcon} from './vira-icon.element.js';
 
-type ButtonColorValue = Pick<SingleCssVarDefinition, 'value'>;
+type ButtonColorValue = SelectFrom<SingleCssVarDefinition, {value: true}>;
 
 const transparentColor: ButtonColorValue = {
     value: css`transparent`,

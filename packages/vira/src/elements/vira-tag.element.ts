@@ -5,6 +5,7 @@ import {
     type PartialWithUndefined,
     type Primitive,
     type RequireExactlyOne,
+    type SelectFrom,
 } from '@augment-vir/common';
 import {ContrastLevelName} from '@electrovir/color/dist/data/contrast/contrast.js';
 import {css, type CSSResult, defineElementEvent, html, listen, unsafeCSS} from 'element-vir';
@@ -29,7 +30,7 @@ import {viraTheme} from '../styles/vira-color-theme.js';
 import {defineViraElement} from '../util/define-vira-element.js';
 import {ViraIcon} from './vira-icon.element.js';
 
-type TagColorValue = Pick<SingleCssVarDefinition, 'value'>;
+type TagColorValue = SelectFrom<SingleCssVarDefinition, {value: true}>;
 
 const transparentColor: TagColorValue = {
     value: css`transparent`,

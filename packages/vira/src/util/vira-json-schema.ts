@@ -1,6 +1,7 @@
 import {assertWrap, check} from '@augment-vir/assert';
 import {omitObjectKeys, removeDuplicates, removePrefix, type JsonValue} from '@augment-vir/common';
 import {type JSONSchema} from 'json-schema-to-ts';
+import {checkValidShape, defineShape, recordShape, unknownShape} from 'object-shape-tester';
 
 /**
  * The JSON Schema type used by `ViraJsonForm`. Re-exported from `json-schema-to-ts` so that callers
@@ -59,6 +60,18 @@ const allJsonTypes: ReadonlyArray<ViraJsonType> = [
 ];
 
 /**
+ * Matches any JSON object: a non-null, non-array value with string keys.
+ *
+ * @category Internal
+ */
+export const viraJsonObjectShape = defineShape(
+    recordShape({
+        keys: '',
+        values: unknownShape(),
+    }),
+);
+
+/**
  * Classifies a JSON value's runtime type. Note that {@link ViraJsonType.Integer} is never returned;
  * it only appears in schemas. All numbers (whole or fractional) classify as
  * {@link ViraJsonType.Number}, since JSON has no separate integer type at runtime.
@@ -70,7 +83,7 @@ export function getJsonType(value: JsonValue | undefined): ViraJsonType {
         return ViraJsonType.Null;
     } else if (check.isArray(value)) {
         return ViraJsonType.Array;
-    } else if (check.isObject(value)) {
+    } else if (checkValidShape(value, viraJsonObjectShape)) {
         return ViraJsonType.Object;
     } else if (check.isBoolean(value)) {
         return ViraJsonType.Boolean;
@@ -153,7 +166,7 @@ function resolveRef(
     }
 
     const defsRecord =
-        (context.root as {$defs?: Record<string, ViraJsonSchema>}).$defs ??
+        (context.root as {$defs?: Record<string, ViraJsonSchema>}).$defs ||
         (context.root as {definitions?: Record<string, ViraJsonSchema>}).definitions;
     const resolved = normalizeSchema(defsRecord?.[defsKey]);
 
@@ -211,8 +224,8 @@ export function expandSchemaBranches(
         return [];
     }
     const branches = [
-        ...((resolved as {anyOf?: ReadonlyArray<ViraJsonSchema>}).anyOf ?? []),
-        ...((resolved as {oneOf?: ReadonlyArray<ViraJsonSchema>}).oneOf ?? []),
+        ...((resolved as {anyOf?: ReadonlyArray<ViraJsonSchema>}).anyOf || []),
+        ...((resolved as {oneOf?: ReadonlyArray<ViraJsonSchema>}).oneOf || []),
     ];
     if (branches.length === 0) {
         return [resolved];
@@ -512,7 +525,7 @@ export function getRequiredProperties(
     context: SchemaResolveContext,
 ): ReadonlyArray<string> {
     const branch = pickBranchForType(schema, ViraJsonType.Object, context);
-    return branch?.required ?? [];
+    return branch?.required || [];
 }
 
 /**
@@ -526,7 +539,7 @@ export function getDefinedProperties(
     context: SchemaResolveContext,
 ): Readonly<Record<string, ViraJsonSchema>> {
     const branch = pickBranchForType(schema, ViraJsonType.Object, context);
-    return branch?.properties ?? {};
+    return branch?.properties || {};
 }
 
 /**
@@ -683,15 +696,15 @@ function validateBranch({
             return;
         }
     }
-    if (check.isObject(value)) {
-        const required = branch.required ?? [];
+    if (checkValidShape(value, viraJsonObjectShape)) {
+        const required = branch.required || [];
         for (const key of required) {
             if (!(key in value)) {
                 errors.push(`${formatPathLabel(path)} is missing required property "${key}".`);
             }
         }
         const additional = branch.additionalProperties;
-        const definedKeys = new Set(Object.keys(branch.properties ?? {}));
+        const definedKeys = new Set(Object.keys(branch.properties || {}));
         for (const [
             propKey,
             propValue,
@@ -713,7 +726,7 @@ function validateBranch({
                 errors.push(
                     `${formatPathLabel(propPath)} is not allowed (additionalProperties is false).`,
                 );
-            } else if (check.isObject(additional)) {
+            } else if (checkValidShape(additional, viraJsonObjectShape)) {
                 validateRecursive({
                     value: propValue,
                     schema: additional,
@@ -769,7 +782,7 @@ function deepEqualsJson({a, b}: Readonly<{a: JsonValue; b: JsonValue}>): boolean
                 });
             })
         );
-    } else if (check.isObject(a) && check.isObject(b)) {
+    } else if (checkValidShape(a, viraJsonObjectShape) && checkValidShape(b, viraJsonObjectShape)) {
         const aKeys = Object.keys(a);
         const bKeys = Object.keys(b);
         if (aKeys.length !== bKeys.length) {
@@ -831,7 +844,7 @@ export function setValueAtPath({
         }
         return array.map((item, index) => (index === head ? replaced : item));
     } else {
-        const object = check.isObject(root) ? root : {};
+        const object = checkValidShape(root, viraJsonObjectShape) ? root : {};
         const existing = object[head] ?? null;
         return {
             ...object,
@@ -859,14 +872,14 @@ export function deleteValueAtPath(root: JsonValue, path: ViraJsonPath): JsonValu
     if (rest.length === 0) {
         if (typeof head === 'number' && check.isArray(root)) {
             return root.filter((unusedItem, index) => index !== head);
-        } else if (typeof head === 'string' && check.isObject(root)) {
+        } else if (typeof head === 'string' && checkValidShape(root, viraJsonObjectShape)) {
             return omitObjectKeys(root, [head]);
         } else {
             return root;
         }
     } else if (typeof head === 'number' && check.isArray(root)) {
         return root.map((item, index) => (index === head ? deleteValueAtPath(item, rest) : item));
-    } else if (typeof head === 'string' && check.isObject(root)) {
+    } else if (typeof head === 'string' && checkValidShape(root, viraJsonObjectShape)) {
         return {
             ...root,
             [head]: deleteValueAtPath(root[head] ?? null, rest),

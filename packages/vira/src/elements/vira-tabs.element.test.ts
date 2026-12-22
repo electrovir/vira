@@ -122,7 +122,7 @@ async function renderOverflowFixture(
     }
     function moreButtonLabel() {
         const textContent = visibleContainer().querySelector(ViraButton.tagName)?.textContent;
-        return (textContent ?? '').trim();
+        return (textContent || '').trim();
     }
 
     await waitUntil.isTruthy(

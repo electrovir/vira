@@ -1,5 +1,5 @@
 import {assertWrap, check} from '@augment-vir/assert';
-import {type PartialWithUndefined, randomString} from '@augment-vir/common';
+import {type PartialWithUndefined, type SelectFrom, randomString} from '@augment-vir/common';
 import {extractEventTarget} from '@augment-vir/web';
 import {
     type HtmlInterpolation,
@@ -53,7 +53,7 @@ export enum ViraInputType {
  */
 export const ViraInput = defineViraElement<
     PartialWithUndefined<{
-        icon: Pick<ViraIconSvg, 'svgTemplate'>;
+        icon: SelectFrom<ViraIconSvg, {svgTemplate: true}>;
         /** A suffix that, if provided, is shown following the input field. */
         suffix: string;
         /** A label that is shown above the input, if provided. */

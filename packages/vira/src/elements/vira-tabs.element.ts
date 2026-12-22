@@ -19,12 +19,7 @@ import {
     type HtmlInterpolation,
     type HTMLTemplateResult,
 } from 'element-vir';
-import {
-    routeHasPaths,
-    type FullSpaRoute,
-    type GenericTreePaths,
-    type SpaRouter,
-} from 'spa-router-vir';
+import {routeHasPaths, type FullSpaRoute, type GenericTreePaths} from 'spa-router-vir';
 import {themeDefaultKey} from 'theme-vir/dist/color-theme/color-theme.js';
 import {boldText} from '../directives/bold-text.directive.js';
 import {type ViraIconSvg} from '../icons/icon-svg.js';
@@ -51,7 +46,7 @@ import {ViraMenuCornerStyle} from './popover/vira-menu.element.js';
 import {PopoverAnchor, type PopoverOffset} from './popover/vira-popover-trigger.element.js';
 import {ViraButton} from './vira-button.element.js';
 import {ViraIcon} from './vira-icon.element.js';
-import {ViraLink} from './vira-link.element.js';
+import {ViraLink, type ViraLinkRoute} from './vira-link.element.js';
 
 /**
  * Controls which edge of the tab the selection indicator bar appears on.
@@ -228,7 +223,7 @@ function renderGroupedContent(
 export const ViraTabs = defineViraElement<
     {
         tabs: ReadonlyArray<Readonly<ViraTab>>;
-        router: Pick<SpaRouter<any, any, any>, 'createRouteUrl' | 'setRouteOnDirectNavigation'>;
+        router: ViraLinkRoute['router'];
         currentRoute: Readonly<FullSpaRoute>;
     } & PartialWithUndefined<{
         /**

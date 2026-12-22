@@ -155,5 +155,41 @@ export const viraModalBookPage = defineBookPage({
                 `;
             },
         });
+        defineExample({
+            title: 'prevent dismissal',
+            state() {
+                return {
+                    modalOpen: false,
+                };
+            },
+            render({state, updateState}) {
+                return html`
+                    <button
+                        ${listen('click', () => {
+                            updateState({
+                                modalOpen: true,
+                            });
+                        })}
+                    >
+                        Show Modal
+                    </button>
+                    <${ViraModal.assign({
+                        open: state.modalOpen,
+                        modalTitle: 'Modal title',
+                        preventDismissal: true,
+                    })}>
+                        <button
+                            ${listen('click', () => {
+                                updateState({
+                                    modalOpen: false,
+                                });
+                            })}
+                        >
+                            Finish
+                        </button>
+                    </${ViraModal}>
+                `;
+            },
+        });
     },
 });

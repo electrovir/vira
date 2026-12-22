@@ -14,6 +14,8 @@ import {defineViraElement} from '../util/define-vira-element.js';
 import {isMouseEventOnScrollbar} from '../util/popover-manager.js';
 import {ViraButton} from './vira-button.element.js';
 
+// cspell:word closedby
+
 const globalEventsToCloseModalOn = [
     'pagehide',
     'pageshow',
@@ -48,6 +50,14 @@ export const ViraModal = defineViraElement<
          * @default false
          */
         blockLightDismissal: boolean;
+        /**
+         * If `true`, nothing the user does closes the modal: it blocks everything that
+         * `blockLightDismissal` blocks, omits the "x" close button, and never dispatches
+         * `modalClose`. Only setting the `open` input to `false` closes it.
+         *
+         * @default false
+         */
+        preventDismissal: boolean;
         modalSubtitle: string;
         isMobileSize: boolean;
         noContentPadding: boolean;
@@ -208,11 +218,13 @@ export const ViraModal = defineViraElement<
             if (inputs.open) {
                 const removers = globalEventsToCloseModalOn.map((eventName) => {
                     return listenToGlobal(eventName, () => {
-                        dispatch(
-                            new events.modalClose({
-                                detail: undefined,
-                            }),
-                        );
+                        if (!inputs.preventDismissal) {
+                            dispatch(
+                                new events.modalClose({
+                                    detail: undefined,
+                                }),
+                            );
+                        }
                     });
                 });
 
@@ -235,6 +247,8 @@ export const ViraModal = defineViraElement<
             }
         }
 
+        const isLightDismissalBlocked = !!inputs.blockLightDismissal || !!inputs.preventDismissal;
+
         return html`
             <dialog
                 ${onDomCreated((element) => {
@@ -242,14 +256,35 @@ export const ViraModal = defineViraElement<
                         dialogElement: assertWrap.instanceOf(element, HTMLDialogElement),
                     });
                 })}
+                closedby=${
+                    /**
+                     * Vetoing `cancel` is not enough on its own: Chromium and Firefox still close
+                     * the dialog when Escape is pressed repeatedly.
+                     */
+                    isLightDismissalBlocked ? 'none' : nothing
+                }
+                ${listen('cancel', (event) => {
+                    /** Blocks Escape in browsers that ignore `closedby`. */
+                    if (isLightDismissalBlocked) {
+                        event.preventDefault();
+                    }
+                })}
                 ${listen('close', () => {
-                    close();
+                    if (inputs.open && inputs.preventDismissal) {
+                        /**
+                         * A browser that ignores `closedby` and stops honoring the `cancel` veto
+                         * can still close the dialog by itself.
+                         */
+                        state.dialogElement?.showModal();
+                    } else {
+                        close();
+                    }
                 })}
                 ${listen('mousedown', (event) => {
                     if (
                         state.contentElement &&
                         !event.composedPath().includes(state.contentElement) &&
-                        !inputs.blockLightDismissal &&
+                        !isLightDismissalBlocked &&
                         !isMouseEventOnScrollbar(event)
                     ) {
                         /** Background click. */
@@ -278,17 +313,21 @@ export const ViraModal = defineViraElement<
                                   `
                                 : nothing}
                         </div>
-                        <${ViraButton.assign({
-                            icon: internalLucideIcons.X16,
-                            buttonEmphasis: ViraEmphasis.Subtle,
-                            color: ViraColorVariant.Neutral,
-                        })}
-                            class="close"
-                            aria-label="Close"
-                            ${listen('click', () => {
-                                state.dialogElement?.close();
-                            })}
-                        ></${ViraButton}>
+                        ${inputs.preventDismissal
+                            ? nothing
+                            : html`
+                                  <${ViraButton.assign({
+                                      icon: internalLucideIcons.X16,
+                                      buttonEmphasis: ViraEmphasis.Subtle,
+                                      color: ViraColorVariant.Neutral,
+                                  })}
+                                      class="close"
+                                      aria-label="Close"
+                                      ${listen('click', () => {
+                                          state.dialogElement?.close();
+                                      })}
+                                  ></${ViraButton}>
+                              `}
                     </div>
                     ${inputs.open
                         ? html`

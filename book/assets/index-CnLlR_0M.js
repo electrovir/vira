@@ -86817,6 +86817,12 @@ var ViraDropdown = defineViraElement()({
                 cursor: text;
             }
 
+            /** Hovering doesn't focus menu items while typing (see init), so highlight here. */
+            ${ViraPopoverTrigger}:has(.search-input:focus)
+                ${ViraMenuItem}.${r$1(ViraMenuItem.hostClasses["vira-menu-item-enabled"])}.${r$1(ViraMenuItem.hostClasses["vira-menu-item-default-styles"])}:hover:not(:active) {
+                background-color: ${viraFormCssVars["vira-form-selection-hover-color"].value};
+            }
+
             .dropdown-trigger:has(.search-input:focus-visible:not([disabled])) {
                 position: relative;
 
@@ -86938,8 +86944,11 @@ var ViraDropdown = defineViraElement()({
                 ${ViraMenuItem.cssVars["vira-menu-item-padding"].name}: 8px 12px 4px 0;
                 cursor: pointer;
 
-                &:focus {
+                &:focus,
+                ${ViraPopoverTrigger}:has(.search-input:focus) &:hover:not(:active) {
                     background-color: ${viraFormCssVars["vira-form-selection-hover-color"].value};
+                    /** The placeholder grey drops below placeholder contrast on this background. */
+                    color: ${viraTheme.colors["vira-grey-foreground-header"].foreground.value};
                 }
             }
 
@@ -87047,11 +87056,14 @@ var ViraDropdown = defineViraElement()({
 			/** The last `hasCustomContent` value that was used to open or close the popover. */
 			lastAppliedHasCustomContent: false,
 			/** Stops watching the host for `vira-dropdown-custom-content` children. */
-			cleanupObserver: void 0
+			cleanupObserver: void 0,
+			/** Removes the listeners that keep hovered options from taking the search input's focus. */
+			removeHoverFocusBlockers: void 0
 		};
 	},
 	init({ state, updateState, host, slotNames }) {
 		state.cleanupObserver?.();
+		state.removeHoverFocusBlockers?.();
 		function updateHasCustomContent() {
 			updateState({ hasCustomContent: hasSlottedCustomContent({
 				host,
@@ -87066,13 +87078,63 @@ var ViraDropdown = defineViraElement()({
 			attributeFilter: ["slot"]
 		});
 		updateHasCustomContent();
-		updateState({ cleanupObserver() {
-			observer.disconnect();
-		} });
+		/**
+		* Menu items focus themselves on hover (both in `ViraMenuItem` and in device-navigation's
+		* `nav` directive) and blur on mouse leave, which moves focus out of the search input and
+		* hides its text cursor. While the search input is focused, this stops those hover events
+		* before they reach the menu items (capture phase on the shadow root runs first) and keeps
+		* mouse presses from focusing them.
+		*/
+		let shouldRefocusSearchInput = false;
+		function blockHoverFocus(event) {
+			if (event.type === "mousedown") shouldRefocusSearchInput = false;
+			if (!host.shadowRoot.activeElement?.classList.contains("search-input") || !event.composedPath().some((target) => target instanceof ViraMenuItem)) return;
+			else if (event.type === "mousedown") {
+				event.preventDefault();
+				shouldRefocusSearchInput = true;
+			} else if (event.target instanceof ViraMenuItem)
+ /** Content inside a menu item keeps its own hover listeners. */
+			event.stopPropagation();
+		}
+		/**
+		* Device-navigation activates (and focuses) a menu item on mouseup, which can't be stopped
+		* without breaking selection. This runs in the bubble phase, after the menu item's own
+		* listeners, to move focus back to the search input.
+		*/
+		function refocusSearchInput() {
+			if (!shouldRefocusSearchInput) return;
+			shouldRefocusSearchInput = false;
+			host.shadowRoot.querySelector(".search-input")?.focus();
+		}
+		const blockedEvents = [
+			"mouseenter",
+			"mousemove",
+			"mouseleave",
+			"mousedown"
+		];
+		blockedEvents.forEach((eventName) => {
+			host.shadowRoot.addEventListener(eventName, blockHoverFocus, { capture: true });
+		});
+		host.shadowRoot.addEventListener("mouseup", refocusSearchInput);
+		updateState({
+			cleanupObserver() {
+				observer.disconnect();
+			},
+			removeHoverFocusBlockers() {
+				blockedEvents.forEach((eventName) => {
+					host.shadowRoot.removeEventListener(eventName, blockHoverFocus, { capture: true });
+				});
+				host.shadowRoot.removeEventListener("mouseup", refocusSearchInput);
+			}
+		});
 	},
 	cleanup({ state, updateState }) {
 		state.cleanupObserver?.();
-		updateState({ cleanupObserver: void 0 });
+		state.removeHoverFocusBlockers?.();
+		updateState({
+			cleanupObserver: void 0,
+			removeHoverFocusBlockers: void 0
+		});
 	},
 	render({ state, inputs, dispatch, events, updateState, testIds, host, slotNames }) {
 		function setDrawerOpen(isOpen) {
@@ -87380,6 +87442,11 @@ var ViraDropdown = defineViraElement()({
 			if (!state.isOpen) return;
 			else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 				event.preventDefault();
+				/**
+				* Hovering doesn't focus options while typing, so start
+				* navigating from the hovered one.
+				*/
+				host.shadowRoot.querySelector(`${ViraMenuItem.tagName}:hover`)?.focus();
 				state.navController?.navigate({
 					direction: event.key === "ArrowDown" ? NavDirection.Down : NavDirection.Up,
 					allowWrapping: false
@@ -101551,6 +101618,20 @@ var examples$1 = [
 		inputs: {
 			isSearchable: true,
 			options: colorDropdownOptions
+		}
+	},
+	{
+		title: "searchable options with tooltips",
+		inputs: {
+			isSearchable: true,
+			options: exampleDropdownOptions.map((option) => {
+				return {
+					...option,
+					labelTemplate: html`
+                        <span ${tooltip(`Tooltip for ${option.label}`)}>${option.label}</span>
+                    `
+				};
+			})
 		}
 	},
 	{

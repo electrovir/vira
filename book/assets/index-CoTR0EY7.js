@@ -15709,7 +15709,7 @@ function createFallbackEntry({ name, flipBlock, flipInline }) {
 * Creates the shared styles for a `popover` element that is positioned with CSS anchor positioning
 * and opened through `PopoverManager`. Put the popover's default position (such as `position-area`)
 * in a rule _after_ these styles. `fallbacks` are tried in order whenever the default position
-* overflows the viewport.
+* overflows the viewport. Pass at most five: Chromium ignores any after that.
 *
 * @category Popover
 */
@@ -15778,6 +15778,8 @@ var defineViraElement = wrapDefineElement({ assertInputs(inputs) {
 	if (!inputs.tagName.startsWith("vira-")) throw new Error(`Tag name should start with '${ViraTagNamePrefix}' but got '${inputs.tagName}'`);
 } });
 // ../vira/src/elements/popover/vira-tooltip.element.ts
+/** The gap between the tooltip and its anchor. */
+var anchorGap = css`7px`;
 /**
 * Centered with insets instead of `justify-self: anchor-center`, because browsers shift a centered
 * `position-area` box back onto the screen rather than moving on to the next
@@ -15815,14 +15817,25 @@ var rightAlignedStyles = css`
 `;
 /**
 * Centered but shifted to stay on the screen. For a tooltip that fits on neither side of the
-* anchor.
+* anchor. The margin replaces the horizontal tooltip's left margin, which is on the wrong side
+* here.
 */
 var shiftedStyles = css`
     position-area: block-start span-all;
     inset: auto;
+    margin: 0 0 ${anchorGap};
     align-self: normal;
     justify-self: anchor-center;
 `;
+var aboveShiftedFallback = {
+	name: "vira-tooltip-above-shifted",
+	styles: shiftedStyles
+};
+var belowShiftedFallback = {
+	name: "vira-tooltip-below-shifted",
+	styles: shiftedStyles,
+	flipBlock: true
+};
 /** {@link centeredStyles} rotated to put the tooltip right of the anchor, centered vertically. */
 var horizontalCenteredStyles = css`
     position-area: right span-all;
@@ -15839,13 +15852,6 @@ var horizontalTopAlignedStyles = css`
     inset: auto;
     justify-self: normal;
     align-self: unsafe start;
-`;
-/** `unsafe` for the same reason as {@link centeredStyles}. */
-var horizontalBottomAlignedStyles = css`
-    position-area: right span-top;
-    inset: auto;
-    justify-self: normal;
-    align-self: unsafe end;
 `;
 /** {@link shiftedStyles} rotated to put the tooltip right of the anchor. */
 var horizontalShiftedStyles = css`
@@ -15892,30 +15898,13 @@ var ViraTooltip = defineViraElement()({
 				name: "vira-tooltip-above-right-aligned",
 				styles: rightAlignedStyles
 			},
+			aboveShiftedFallback,
 			{
 				name: "vira-tooltip-below-centered",
 				styles: centeredStyles,
 				flipBlock: true
 			},
-			{
-				name: "vira-tooltip-below-left-aligned",
-				styles: leftAlignedStyles,
-				flipBlock: true
-			},
-			{
-				name: "vira-tooltip-below-right-aligned",
-				styles: rightAlignedStyles,
-				flipBlock: true
-			},
-			{
-				name: "vira-tooltip-above-shifted",
-				styles: shiftedStyles
-			},
-			{
-				name: "vira-tooltip-below-shifted",
-				styles: shiftedStyles,
-				flipBlock: true
-			}
+			belowShiftedFallback
 		] })}
 
             ${createAnchoredPopoverStyles({
@@ -15926,25 +15915,6 @@ var ViraTooltip = defineViraElement()({
 					styles: horizontalTopAlignedStyles
 				},
 				{
-					name: "vira-tooltip-right-bottom-aligned",
-					styles: horizontalBottomAlignedStyles
-				},
-				{
-					name: "vira-tooltip-left-centered",
-					styles: horizontalCenteredStyles,
-					flipInline: true
-				},
-				{
-					name: "vira-tooltip-left-top-aligned",
-					styles: horizontalTopAlignedStyles,
-					flipInline: true
-				},
-				{
-					name: "vira-tooltip-left-bottom-aligned",
-					styles: horizontalBottomAlignedStyles,
-					flipInline: true
-				},
-				{
 					name: "vira-tooltip-right-shifted",
 					styles: horizontalShiftedStyles
 				},
@@ -15952,7 +15922,9 @@ var ViraTooltip = defineViraElement()({
 					name: "vira-tooltip-left-shifted",
 					styles: horizontalShiftedStyles,
 					flipInline: true
-				}
+				},
+				aboveShiftedFallback,
+				belowShiftedFallback
 			]
 		})}
 
@@ -15961,7 +15933,7 @@ var ViraTooltip = defineViraElement()({
                 color: ${cssVars["vira-tooltip-foreground-color"].value};
                 background-color: ${cssVars["vira-tooltip-background-color"].value};
                 ${centeredStyles}
-                margin-bottom: 7px;
+                margin-bottom: ${anchorGap};
                 padding: 4px 8px;
                 border-radius: 6px;
                 box-sizing: border-box;
@@ -15973,6 +15945,7 @@ var ViraTooltip = defineViraElement()({
                 max-width: min(300px, 100vw);
                 font-family: ${cssVars["vira-tooltip-font-family"].value};
                 font-size: ${cssVars["vira-tooltip-font-size"].value};
+                text-align: start;
                 white-space: normal;
                 overflow-wrap: break-word;
                 pointer-events: none;
@@ -15981,7 +15954,7 @@ var ViraTooltip = defineViraElement()({
             ${hostClasses["vira-tooltip-horizontal"].selector} {
                 ${horizontalCenteredStyles}
                 margin-bottom: 0;
-                margin-left: 7px;
+                margin-left: ${anchorGap};
             }
 
             ${hostClasses["vira-tooltip-allow-mouse-interaction"].selector} {
@@ -18171,10 +18144,11 @@ var TooltipDirective = class extends f$2 {
 /**
 * Shows a {@link ViraTooltip} with the given contents while the element that this directive is
 * attached to is hovered or focused, or as `options.trigger` describes. The tooltip is centered
-* above the element when it fits, otherwise it is aligned to the element's left or right edge, and
-* it flips below the element when there's no room above. With `options.horizontal`, the same logic
-* places it to the element's right, then its left. The tooltip is inserted right after the element,
-* so styles from the element's shadow root apply to template contents.
+* above the element when it fits, otherwise it is aligned to the element's left or right edge or
+* shifted to stay on screen, and it goes below the element when there's no room above. With
+* `options.horizontal`, it goes to the element's right, then its left, shifting as needed to stay
+* on screen, then above or below when neither side has room. The tooltip is inserted right after
+* the element, so styles from the element's shadow root apply to template contents.
 *
 * @category Popover
 * @category Directives

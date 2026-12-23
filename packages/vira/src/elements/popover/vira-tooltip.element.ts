@@ -3,8 +3,14 @@ import {css, html} from 'element-vir';
 import {listenTo} from 'typed-event-target';
 import {viraFormCssVars} from '../../styles/form-styles.js';
 import {viraTheme} from '../../styles/vira-color-theme.js';
-import {createAnchoredPopoverStyles} from '../../util/anchored-popover.js';
+import {
+    type AnchoredPopoverFallback,
+    createAnchoredPopoverStyles,
+} from '../../util/anchored-popover.js';
 import {defineViraElement} from '../../util/define-vira-element.js';
+
+/** The gap between the tooltip and its anchor. */
+const anchorGap = css`7px`;
 
 /**
  * Centered with insets instead of `justify-self: anchor-center`, because browsers shift a centered
@@ -46,14 +52,27 @@ const rightAlignedStyles = css`
 
 /**
  * Centered but shifted to stay on the screen. For a tooltip that fits on neither side of the
- * anchor.
+ * anchor. The margin replaces the horizontal tooltip's left margin, which is on the wrong side
+ * here.
  */
 const shiftedStyles = css`
     position-area: block-start span-all;
     inset: auto;
+    margin: 0 0 ${anchorGap};
     align-self: normal;
     justify-self: anchor-center;
 `;
+
+const aboveShiftedFallback: AnchoredPopoverFallback = {
+    name: 'vira-tooltip-above-shifted',
+    styles: shiftedStyles,
+};
+
+const belowShiftedFallback: AnchoredPopoverFallback = {
+    name: 'vira-tooltip-below-shifted',
+    styles: shiftedStyles,
+    flipBlock: true,
+};
 
 /** {@link centeredStyles} rotated to put the tooltip right of the anchor, centered vertically. */
 const horizontalCenteredStyles = css`
@@ -72,14 +91,6 @@ const horizontalTopAlignedStyles = css`
     inset: auto;
     justify-self: normal;
     align-self: unsafe start;
-`;
-
-/** `unsafe` for the same reason as {@link centeredStyles}. */
-const horizontalBottomAlignedStyles = css`
-    position-area: right span-top;
-    inset: auto;
-    justify-self: normal;
-    align-self: unsafe end;
 `;
 
 /** {@link shiftedStyles} rotated to put the tooltip right of the anchor. */
@@ -104,8 +115,8 @@ export const ViraTooltip = defineViraElement<
         /** Lets the pointer select the tooltip's text and click its contents. */
         allowMouseInteraction: boolean;
         /**
-         * Puts the tooltip to the right of `anchor` (or to its left when there's no room on the
-         * right) instead of above or below it.
+         * Puts the tooltip to the right of `anchor`, or to its left when there's no room on the
+         * right. It only goes above or below when neither side has room.
          */
         horizontal: boolean;
     }>
@@ -143,30 +154,13 @@ export const ViraTooltip = defineViraElement<
                         name: 'vira-tooltip-above-right-aligned',
                         styles: rightAlignedStyles,
                     },
+                    aboveShiftedFallback,
                     {
                         name: 'vira-tooltip-below-centered',
                         styles: centeredStyles,
                         flipBlock: true,
                     },
-                    {
-                        name: 'vira-tooltip-below-left-aligned',
-                        styles: leftAlignedStyles,
-                        flipBlock: true,
-                    },
-                    {
-                        name: 'vira-tooltip-below-right-aligned',
-                        styles: rightAlignedStyles,
-                        flipBlock: true,
-                    },
-                    {
-                        name: 'vira-tooltip-above-shifted',
-                        styles: shiftedStyles,
-                    },
-                    {
-                        name: 'vira-tooltip-below-shifted',
-                        styles: shiftedStyles,
-                        flipBlock: true,
-                    },
+                    belowShiftedFallback,
                 ],
             })}
 
@@ -178,25 +172,6 @@ export const ViraTooltip = defineViraElement<
                         styles: horizontalTopAlignedStyles,
                     },
                     {
-                        name: 'vira-tooltip-right-bottom-aligned',
-                        styles: horizontalBottomAlignedStyles,
-                    },
-                    {
-                        name: 'vira-tooltip-left-centered',
-                        styles: horizontalCenteredStyles,
-                        flipInline: true,
-                    },
-                    {
-                        name: 'vira-tooltip-left-top-aligned',
-                        styles: horizontalTopAlignedStyles,
-                        flipInline: true,
-                    },
-                    {
-                        name: 'vira-tooltip-left-bottom-aligned',
-                        styles: horizontalBottomAlignedStyles,
-                        flipInline: true,
-                    },
-                    {
                         name: 'vira-tooltip-right-shifted',
                         styles: horizontalShiftedStyles,
                     },
@@ -205,6 +180,8 @@ export const ViraTooltip = defineViraElement<
                         styles: horizontalShiftedStyles,
                         flipInline: true,
                     },
+                    aboveShiftedFallback,
+                    belowShiftedFallback,
                 ],
             })}
 
@@ -213,7 +190,7 @@ export const ViraTooltip = defineViraElement<
                 color: ${cssVars['vira-tooltip-foreground-color'].value};
                 background-color: ${cssVars['vira-tooltip-background-color'].value};
                 ${centeredStyles}
-                margin-bottom: 7px;
+                margin-bottom: ${anchorGap};
                 padding: 4px 8px;
                 border-radius: 6px;
                 box-sizing: border-box;
@@ -225,6 +202,7 @@ export const ViraTooltip = defineViraElement<
                 max-width: min(300px, 100vw);
                 font-family: ${cssVars['vira-tooltip-font-family'].value};
                 font-size: ${cssVars['vira-tooltip-font-size'].value};
+                text-align: start;
                 white-space: normal;
                 overflow-wrap: break-word;
                 pointer-events: none;
@@ -233,7 +211,7 @@ export const ViraTooltip = defineViraElement<
             ${hostClasses['vira-tooltip-horizontal'].selector} {
                 ${horizontalCenteredStyles}
                 margin-bottom: 0;
-                margin-left: 7px;
+                margin-left: ${anchorGap};
             }
 
             ${hostClasses['vira-tooltip-allow-mouse-interaction'].selector} {

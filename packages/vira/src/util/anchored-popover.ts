@@ -41,7 +41,7 @@ function createFallbackEntry({name, flipBlock, flipInline}: Readonly<AnchoredPop
  * Creates the shared styles for a `popover` element that is positioned with CSS anchor positioning
  * and opened through `PopoverManager`. Put the popover's default position (such as `position-area`)
  * in a rule _after_ these styles. `fallbacks` are tried in order whenever the default position
- * overflows the viewport.
+ * overflows the viewport. Pass at most five: Chromium ignores any after that.
  *
  * @category Popover
  */

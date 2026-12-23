@@ -2,7 +2,7 @@ import {assert, assertWrap, waitUntil} from '@augment-vir/assert';
 import {wait} from '@augment-vir/common';
 import {describe, it, testWeb} from '@augment-vir/test';
 import {waitForAnimationFrame} from '@augment-vir/web';
-import {sendMouse} from '@web/test-runner-commands';
+import {sendMouse, setViewport} from '@web/test-runner-commands';
 import {css, defineElement, html, type CSSResult, type HtmlInterpolation} from 'element-vir';
 import {ViraTooltip} from '../elements/popover/vira-tooltip.element.js';
 import {PopoverTrigger} from '../util/popover-manager.js';
@@ -95,7 +95,130 @@ async function setupTooltipTest(
     };
 }
 
+/**
+ * Opens a tooltip in a narrow viewport and asserts that all of it is on screen. Keep the anchor off
+ * center, because a tooltip centered on the middle of the viewport fits without any fallback.
+ */
+async function assertFitsNarrowViewport(anchorStyle: CSSResult, options?: TooltipOptions) {
+    const originalViewport = {
+        width: window.innerWidth,
+        height: window.innerHeight,
+    };
+
+    try {
+        await setViewport({
+            width: 320,
+            height: originalViewport.height,
+        });
+        const {hover} = await setupTooltipTest(
+            anchorStyle,
+            'A tooltip with enough text to wrap onto several lines, so that it always reaches its maximum width.',
+            options,
+        );
+        const {popoverRect, anchorRect} = await hover();
+
+        assert.isAtLeast(popoverRect.left, 0);
+        assert.isAtLeast(popoverRect.top, 0);
+        assert.isAtMost(popoverRect.right, document.documentElement.clientWidth);
+        assert.isAtMost(popoverRect.bottom, window.innerHeight);
+
+        return {
+            popoverRect,
+            anchorRect,
+        };
+    } finally {
+        await setViewport(originalViewport);
+    }
+}
+
 describe('tooltip', () => {
+    it('stays on screen above an anchor in a narrow viewport', async () => {
+        const {popoverRect, anchorRect} = await assertFitsNarrowViewport(css`
+            top: 200px;
+            left: 100px;
+        `);
+
+        assert.isAtMost(popoverRect.bottom, anchorRect.top);
+    });
+
+    it('stays on screen below an anchor at the top of a narrow viewport', async () => {
+        const {popoverRect, anchorRect} = await assertFitsNarrowViewport(css`
+            top: 5px;
+            left: 100px;
+        `);
+
+        assert.isAtLeast(popoverRect.top, anchorRect.bottom);
+    });
+
+    it('moves a horizontal tooltip above its anchor in a narrow viewport', async () => {
+        const {popoverRect, anchorRect} = await assertFitsNarrowViewport(
+            css`
+                top: 200px;
+                left: 100px;
+            `,
+            {
+                horizontal: true,
+            },
+        );
+
+        assert.isAtMost(popoverRect.bottom, anchorRect.top);
+    });
+
+    it('moves a horizontal tooltip below an anchor at the top of a narrow viewport', async () => {
+        const {popoverRect, anchorRect} = await assertFitsNarrowViewport(
+            css`
+                top: 5px;
+                left: 100px;
+            `,
+            {
+                horizontal: true,
+            },
+        );
+
+        assert.isAtLeast(popoverRect.top, anchorRect.bottom);
+    });
+
+    it('keeps a tall horizontal tooltip on screen when only the right side has room', async () => {
+        const {hover} = await setupTooltipTest(
+            css`
+                top: 35vh;
+                left: 5px;
+            `,
+            html`
+                <div
+                    style=${css`
+                        height: 80vh;
+                    `}
+                >
+                    Tall
+                </div>
+            `,
+            {
+                horizontal: true,
+            },
+        );
+
+        const {popoverRect, anchorRect} = await hover();
+
+        assert.isAtLeast(popoverRect.left, anchorRect.right);
+        assert.isAtLeast(popoverRect.top, 0);
+        assert.isAtMost(popoverRect.bottom, window.innerHeight);
+    });
+
+    it('does not inherit text alignment from around its anchor', async () => {
+        const {host, hover, findTooltip} = await setupTooltipTest(css`
+            top: 200px;
+            left: 200px;
+        `);
+        host.style.textAlign = 'right';
+        await hover();
+
+        assert.strictEquals(
+            getComputedStyle(assertWrap.isDefined(findTooltip())).textAlign,
+            'start',
+        );
+    });
+
     it('shows centered above the anchor on hover and hides on mouse leave', async () => {
         const {hover, findOpenTooltip} = await setupTooltipTest(css`
             top: 200px;

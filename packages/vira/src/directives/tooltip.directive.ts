@@ -29,8 +29,8 @@ export type TooltipOptions = PartialWithUndefined<{
      */
     allowMouseInteraction: boolean;
     /**
-     * Shows the tooltip to the right of the element (or to its left when there's no room on the
-     * right) instead of above or below it.
+     * Shows the tooltip to the right of the element, or to its left when there's no room on the
+     * right. It only goes above or below when neither side has room.
      */
     horizontal: boolean;
 }> &
@@ -147,10 +147,11 @@ export class TooltipDirective extends AsyncDirective {
 /**
  * Shows a {@link ViraTooltip} with the given contents while the element that this directive is
  * attached to is hovered or focused, or as `options.trigger` describes. The tooltip is centered
- * above the element when it fits, otherwise it is aligned to the element's left or right edge, and
- * it flips below the element when there's no room above. With `options.horizontal`, the same logic
- * places it to the element's right, then its left. The tooltip is inserted right after the element,
- * so styles from the element's shadow root apply to template contents.
+ * above the element when it fits, otherwise it is aligned to the element's left or right edge or
+ * shifted to stay on screen, and it goes below the element when there's no room above. With
+ * `options.horizontal`, it goes to the element's right, then its left, shifting as needed to stay
+ * on screen, then above or below when neither side has room. The tooltip is inserted right after
+ * the element, so styles from the element's shadow root apply to template contents.
  *
  * @category Popover
  * @category Directives

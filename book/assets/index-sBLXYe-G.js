@@ -13496,6 +13496,4700 @@ var PopoverDirective = class extends f$2 {
 * @category Directives
 */
 var popover = e$5(PopoverDirective);
+// ../../node_modules/theme-vir/dist/color-theme/color-theme.js
+/** @category Internal */
+function noRefColorInitToString(init) {
+	if (check.isPrimitive(init) || init instanceof n$3) return String(init);
+	else return init.default;
+}
+/**
+* Handles a color init value.
+*
+* @category Internal
+*/
+function createColorCssVarDefault(fromName, init, defaultInit, colorsInit) {
+	const defaultForegroundKey = `${defaultInit.prefix}-default-fg`;
+	const defaultBackgroundKey = `${defaultInit.prefix}-default-bg`;
+	if (check.isPrimitive(init) || init instanceof n$3) return init;
+	else if ("refDefaultBackground" in init) return `var(--${defaultBackgroundKey}, ${noRefColorInitToString(defaultInit.background)})`;
+	else if ("refDefaultForeground" in init) return `var(--${defaultForegroundKey}, ${noRefColorInitToString(defaultInit.foreground)})`;
+	else if ("refBackground" in init || "refForeground" in init) {
+		const referenceKey = check.hasKey(init, "refBackground") ? "refBackground" : check.hasKey(init, "refForeground") ? "refForeground" : void 0;
+		const reference = referenceKey && check.hasKey(init, referenceKey) ? init[referenceKey] : void 0;
+		const layerKey = referenceKey === "refBackground" ? "background" : "foreground";
+		const referenced = reference && colorsInit[reference];
+		if (!referenced) throw new Error(`Color theme ${referenceKey} reference '${reference}' does not exist. (Referenced from '${fromName}'.)`);
+		const colorValue = referenced[layerKey] || (layerKey === "foreground" ? createColorCssVarDefault(defaultForegroundKey, defaultInit.foreground, defaultInit, colorsInit) : createColorCssVarDefault(defaultBackgroundKey, defaultInit.background, defaultInit, colorsInit));
+		return `var(--${reference}-${layerKey === "foreground" ? "fg" : "bg"}, ${createColorCssVarDefault(reference, colorValue, defaultInit, colorsInit)})`;
+	} else return init.value;
+}
+/**
+* Default foreground/background color theme used in {@link ColorTheme}. Do not define a theme color
+* with this name!
+*
+* @category Internal
+*/
+var themeDefaultKey = "theme-default";
+/**
+* Define a color theme.
+*
+* @category Color Theme
+*/
+function defineColorTheme(defaultInit, allColorsInit) {
+	try {
+		if ("theme-default" in allColorsInit) throw new Error(`Cannot define theme color by name '${themeDefaultKey}', it is used internally.`);
+		const defaultForegroundKey = `${defaultInit.prefix}-default-fg`;
+		const defaultBackgroundKey = `${defaultInit.prefix}-default-bg`;
+		const inverseDefaultForegroundKey = `${defaultInit.prefix}-default-inverse-fg`;
+		const inverseDefaultBackgroundKey = `${defaultInit.prefix}-default-inverse-bg`;
+		const defaultColorsInit = {
+			[defaultForegroundKey]: createColorCssVarDefault(defaultForegroundKey, defaultInit.foreground, defaultInit, allColorsInit),
+			[defaultBackgroundKey]: createColorCssVarDefault(defaultBackgroundKey, defaultInit.background, defaultInit, allColorsInit),
+			[inverseDefaultForegroundKey]: createColorCssVarDefault(inverseDefaultForegroundKey, defaultInit.background, defaultInit, allColorsInit),
+			[inverseDefaultBackgroundKey]: createColorCssVarDefault(inverseDefaultBackgroundKey, defaultInit.foreground, defaultInit, allColorsInit)
+		};
+		const defaultColors = defineCssVars(defaultColorsInit);
+		const cssVarsSetup = getObjectTypedEntries(allColorsInit).reduce((accum, [colorName, colorInit]) => {
+			const names = createCssVarNames(colorName);
+			const foreground = colorInit.foreground ? createColorCssVarDefault([colorName, "foreground"].join(" "), colorInit.foreground, defaultInit, allColorsInit) : `var(${defaultColors[defaultForegroundKey].name}, ${defaultColors[defaultForegroundKey].default})`;
+			const background = colorInit.background ? createColorCssVarDefault([colorName, "background"].join(" "), colorInit.background, defaultInit, allColorsInit) : `var(${defaultColors[defaultBackgroundKey].name}, ${defaultColors[defaultBackgroundKey].default})`;
+			accum[names.foreground] = foreground;
+			accum[names.background] = background;
+			accum[names.foregroundInverse] = `var(--${names.background}, ${background})`;
+			accum[names.backgroundInverse] = `var(--${names.foreground}, ${foreground})`;
+			return accum;
+		}, {});
+		/**
+		* This has multiple `as` casts because `defineCssVars` complains that `cssVarsSetup` is too
+		* generic. That is indeed true, but in this use case we do not care because the resulting
+		* `cssVars` object is not directly exposed.
+		*/
+		const cssVars = defineCssVars(cssVarsSetup);
+		const colors = {};
+		const inverseColors = {};
+		getObjectTypedEntries(allColorsInit).forEach(([colorName, colorInit]) => {
+			assert.isString(colorName);
+			const names = createCssVarNames(colorName);
+			const foreground = cssVars[names.foreground];
+			const background = cssVars[names.background];
+			const foregroundInverse = cssVars[names.foregroundInverse];
+			const backgroundInverse = cssVars[names.backgroundInverse];
+			assert.isDefined(foreground);
+			assert.isDefined(background);
+			assert.isDefined(foregroundInverse);
+			assert.isDefined(backgroundInverse);
+			colors[colorName] = {
+				foreground,
+				background,
+				init: colorInit,
+				name: colorName
+			};
+			inverseColors[colorName] = {
+				foreground: foregroundInverse,
+				background: backgroundInverse,
+				init: colorInit,
+				name: colorName
+			};
+		});
+		const themeDefaultColors = {
+			foreground: defaultColors[defaultForegroundKey],
+			background: defaultColors[defaultBackgroundKey],
+			init: defaultInit,
+			name: themeDefaultKey
+		};
+		const themeDefaultInverseColors = {
+			...themeDefaultColors,
+			foreground: defaultColors[inverseDefaultForegroundKey],
+			background: defaultColors[inverseDefaultBackgroundKey]
+		};
+		return {
+			colors: {
+				[themeDefaultKey]: themeDefaultColors,
+				...colors
+			},
+			inverse: {
+				[themeDefaultKey]: themeDefaultInverseColors,
+				...inverseColors
+			},
+			init: {
+				colors: allColorsInit,
+				default: defaultInit
+			},
+			prefix: defaultInit.prefix
+		};
+	} catch (error) {
+		globalThis.setTimeout(() => log.error(error));
+		throw error;
+	}
+}
+function createCssVarNames(colorName) {
+	return {
+		foreground: [colorName, "fg"].join("-"),
+		background: [colorName, "bg"].join("-"),
+		foregroundInverse: [
+			colorName,
+			"inverse",
+			"fg"
+		].join("-"),
+		backgroundInverse: [
+			colorName,
+			"inverse",
+			"bg"
+		].join("-")
+	};
+}
+// ../vira/src/styles/vira-color-palette.ts
+/**
+* The base Vira color theme palette.
+*
+* @category Color
+*/
+var viraColorPalette = defineCssVars({
+	"vira-red-50": "#FEF4F3",
+	"vira-red-100": "#FEE9E7",
+	"vira-red-150": "#FEDEDB",
+	"vira-red-200": "#FDD3D0",
+	"vira-red-250": "#FDC3BF",
+	"vira-red-300": "#FCB3AD",
+	"vira-red-350": "#F9968C",
+	"vira-red-400": "#F4776A",
+	"vira-red-450": "#F15549",
+	"vira-red-500": "#EC221F",
+	"vira-red-550": "#D61916",
+	"vira-red-600": "#C00F0C",
+	"vira-red-650": "#A80D0B",
+	"vira-red-700": "#900B09",
+	"vira-red-750": "#7C0A08",
+	"vira-red-800": "#690807",
+	"vira-red-850": "#5B0A09",
+	"vira-red-900": "#4D0B0A",
+	"vira-red-950": "#3E0806",
+	"vira-red-1000": "#300603",
+	"vira-yellow-50": "#FDFDFC",
+	"vira-yellow-100": "#FFFBEB",
+	"vira-yellow-150": "#FFF6D7",
+	"vira-yellow-200": "#FFF1C2",
+	"vira-yellow-250": "#FFEDB3",
+	"vira-yellow-300": "#FFE8A3",
+	"vira-yellow-350": "#F3D172",
+	"vira-yellow-400": "#E8B931",
+	"vira-yellow-450": "#E7AD1E",
+	"vira-yellow-500": "#E5A000",
+	"vira-yellow-550": "#D38400",
+	"vira-yellow-600": "#BF6A02",
+	"vira-yellow-650": "#AB5D02",
+	"vira-yellow-700": "#975102",
+	"vira-yellow-750": "#7F3E03",
+	"vira-yellow-800": "#682D03",
+	"vira-yellow-850": "#5D2903",
+	"vira-yellow-900": "#522504",
+	"vira-yellow-950": "#492002",
+	"vira-yellow-1000": "#401B01",
+	"vira-green-50": "#F6FFF7",
+	"vira-green-100": "#EBFFEE",
+	"vira-green-150": "#DDFBE1",
+	"vira-green-200": "#CFF7D3",
+	"vira-green-250": "#C0F5CC",
+	"vira-green-300": "#AFF4C6",
+	"vira-green-350": "#9AEAB5",
+	"vira-green-400": "#85E0A3",
+	"vira-green-450": "#58C780",
+	"vira-green-500": "#14AE5C",
+	"vira-green-550": "#0AA357",
+	"vira-green-600": "#009951",
+	"vira-green-650": "#008C4A",
+	"vira-green-700": "#008043",
+	"vira-green-750": "#016A38",
+	"vira-green-800": "#02542D",
+	"vira-green-850": "#024A28",
+	"vira-green-900": "#024023",
+	"vira-green-950": "#04361F",
+	"vira-green-1000": "#062D1B",
+	"vira-teal-50": "#F2FEFC",
+	"vira-teal-100": "#E4FEF9",
+	"vira-teal-150": "#D2FAF4",
+	"vira-teal-200": "#C1F8F1",
+	"vira-teal-250": "#ADF2EA",
+	"vira-teal-300": "#97ECE4",
+	"vira-teal-350": "#7CE3DB",
+	"vira-teal-400": "#5ED9D2",
+	"vira-teal-450": "#23BFBA",
+	"vira-teal-500": "#00A9A5",
+	"vira-teal-550": "#009F9C",
+	"vira-teal-600": "#009592",
+	"vira-teal-650": "#008A88",
+	"vira-teal-700": "#007F7D",
+	"vira-teal-750": "#006C6B",
+	"vira-teal-800": "#005958",
+	"vira-teal-850": "#004C4B",
+	"vira-teal-900": "#003F3E",
+	"vira-teal-950": "#003635",
+	"vira-teal-1000": "#002D2C",
+	"vira-blue-50": "#F8FAFE",
+	"vira-blue-100": "#F1F6FD",
+	"vira-blue-150": "#E9F1FC",
+	"vira-blue-200": "#E1EBFA",
+	"vira-blue-250": "#D0E0F8",
+	"vira-blue-300": "#C0D4F5",
+	"vira-blue-350": "#AFC9F3",
+	"vira-blue-400": "#9EBEF1",
+	"vira-blue-450": "#70A0EE",
+	"vira-blue-500": "#3F81EA",
+	"vira-blue-550": "#3879E0",
+	"vira-blue-600": "#3271D7",
+	"vira-blue-650": "#2E69C8",
+	"vira-blue-700": "#2A61BA",
+	"vira-blue-750": "#2655A2",
+	"vira-blue-800": "#224A8A",
+	"vira-blue-850": "#1D3D70",
+	"vira-blue-900": "#183057",
+	"vira-blue-950": "#172A4B",
+	"vira-blue-1000": "#15253F",
+	"vira-brand-50": "#F8FAFE",
+	"vira-brand-100": "#F1F6FD",
+	"vira-brand-150": "#E9F1FC",
+	"vira-brand-200": "#E1EBFA",
+	"vira-brand-250": "#D0E0F8",
+	"vira-brand-300": "#C0D4F5",
+	"vira-brand-350": "#AFC9F3",
+	"vira-brand-400": "#9EBEF1",
+	"vira-brand-450": "#70A0EE",
+	"vira-brand-500": "#3F81EA",
+	"vira-brand-550": "#3879E0",
+	"vira-brand-600": "#3271D7",
+	"vira-brand-650": "#2E69C8",
+	"vira-brand-700": "#2A61BA",
+	"vira-brand-750": "#2655A2",
+	"vira-brand-800": "#224A8A",
+	"vira-brand-850": "#1D3D70",
+	"vira-brand-900": "#183057",
+	"vira-brand-950": "#172A4B",
+	"vira-brand-1000": "#15253F",
+	"vira-purple-50": "#F7F4FC",
+	"vira-purple-100": "#F1E8FE",
+	"vira-purple-150": "#E8DAFE",
+	"vira-purple-200": "#E0CBFD",
+	"vira-purple-250": "#D4B6FC",
+	"vira-purple-300": "#C8A1FB",
+	"vira-purple-350": "#BA88FA",
+	"vira-purple-400": "#AC6EF8",
+	"vira-purple-450": "#9B56F7",
+	"vira-purple-500": "#8A38F5",
+	"vira-purple-550": "#7F2DEB",
+	"vira-purple-600": "#7420E0",
+	"vira-purple-650": "#6B1CCC",
+	"vira-purple-700": "#6118B8",
+	"vira-purple-750": "#5716A4",
+	"vira-purple-800": "#4D1491",
+	"vira-purple-850": "#42127D",
+	"vira-purple-900": "#381069",
+	"vira-purple-950": "#300D5B",
+	"vira-purple-1000": "#290B4D",
+	"vira-pink-50": "#FDF8FD",
+	"vira-pink-100": "#FCF1FD",
+	"vira-pink-150": "#FBE9FC",
+	"vira-pink-200": "#FAE1FA",
+	"vira-pink-250": "#F7D1F5",
+	"vira-pink-300": "#F5C0EF",
+	"vira-pink-350": "#F3AFE6",
+	"vira-pink-400": "#F19EDC",
+	"vira-pink-450": "#EE74CC",
+	"vira-pink-500": "#EA3FB8",
+	"vira-pink-550": "#E039B0",
+	"vira-pink-600": "#D732A8",
+	"vira-pink-650": "#C82E9D",
+	"vira-pink-700": "#BA2A92",
+	"vira-pink-750": "#A22680",
+	"vira-pink-800": "#8A226F",
+	"vira-pink-850": "#701D5D",
+	"vira-pink-900": "#57184A",
+	"vira-pink-950": "#4B1740",
+	"vira-pink-1000": "#3F1536",
+	"vira-grey-50": "#FAFAFA",
+	"vira-grey-100": "#F5F5F5",
+	"vira-grey-150": "#EDEDED",
+	"vira-grey-200": "#E6E6E6",
+	"vira-grey-250": "#DFDFDF",
+	"vira-grey-300": "#D9D9D9",
+	"vira-grey-350": "#C6C6C6",
+	"vira-grey-400": "#B3B3B3",
+	"vira-grey-450": "#939393",
+	"vira-grey-500": "#757575",
+	"vira-grey-550": "#5C5C5C",
+	"vira-grey-600": "#444444",
+	"vira-grey-650": "#3E3E3E",
+	"vira-grey-700": "#383838",
+	"vira-grey-750": "#323232",
+	"vira-grey-800": "#2C2C2C",
+	"vira-grey-850": "#252525",
+	"vira-grey-900": "#1E1E1E",
+	"vira-grey-950": "#171717",
+	"vira-grey-1000": "#111111",
+	"vira-tan-50": "#F9FAF9",
+	"vira-tan-100": "#F5F5F3",
+	"vira-tan-150": "#F2EFEA",
+	"vira-tan-200": "#ECE9E4",
+	"vira-tan-250": "#E2DDD6",
+	"vira-tan-300": "#D7D1C7",
+	"vira-tan-350": "#CEC5B7",
+	"vira-tan-400": "#C6B9A8",
+	"vira-tan-450": "#AD9E8B",
+	"vira-tan-500": "#95856D",
+	"vira-tan-550": "#917D62",
+	"vira-tan-600": "#8D755A",
+	"vira-tan-650": "#836B51",
+	"vira-tan-700": "#786045",
+	"vira-tan-750": "#675039",
+	"vira-tan-800": "#574029",
+	"vira-tan-850": "#4B3826",
+	"vira-tan-900": "#412E1E",
+	"vira-tan-950": "#37291E",
+	"vira-tan-1000": "#2F2419"
+});
+// ../../node_modules/theme-vir/dist/color-theme/color-theme-override.js
+function applyCssVarOverride({ originalTheme, layerKey, themeColor, override, overrideValues }) {
+	const layerOverride = override?.[layerKey];
+	if (!layerOverride) return;
+	overrideValues[String(themeColor[layerKey].name)] = String(createColorCssVarDefault(layerKey, layerOverride, originalTheme.init.default, originalTheme.init.colors));
+}
+/**
+* Define a color theme override. Use this to define multiple theme variations, like light mode vs
+* dark mode.
+*
+* @category Color Theme
+*/
+function defineColorThemeOverride(originalTheme, overrideName, { defaultOverride, colorOverrides }) {
+	const defaultValues = {};
+	if (defaultOverride) getObjectTypedKeys(defaultOverride).forEach((layerKey) => {
+		applyCssVarOverride({
+			originalTheme,
+			layerKey,
+			override: defaultOverride,
+			themeColor: originalTheme.colors[themeDefaultKey],
+			overrideValues: defaultValues
+		});
+	});
+	const colorValues = {};
+	if (colorOverrides) getObjectTypedEntries(colorOverrides).forEach(([colorName, override]) => {
+		const themeColor = originalTheme.colors[colorName];
+		if (!themeColor) throw new Error(`Override color name '${colorName}' does not exist in the theme being overridden.`);
+		applyCssVarOverride({
+			originalTheme,
+			layerKey: "foreground",
+			override,
+			themeColor,
+			overrideValues: colorValues
+		});
+		applyCssVarOverride({
+			originalTheme,
+			layerKey: "background",
+			override,
+			themeColor,
+			overrideValues: colorValues
+		});
+	});
+	const asThemeColorInit = mapObjectValues(originalTheme.init.colors, (colorName, colorInit) => {
+		const override = colorOverrides?.[colorName];
+		return {
+			...colorInit,
+			...override
+		};
+	});
+	const asTheme = defineColorTheme({
+		...originalTheme.init.default,
+		...defaultOverride
+	}, asThemeColorInit);
+	return {
+		name: overrideName,
+		overrides: {
+			...defaultValues,
+			...colorValues
+		},
+		originalTheme,
+		asTheme
+	};
+}
+// ../vira/src/styles/vira-color-theme.ts
+/**
+* The page background color for {@link viraTheme}.
+*
+* @category Color
+*/
+var viraLightModeBackground = "#FFFFFF";
+/**
+* A color theme designed for straightforward accessible foreground and background color choices.
+* All color pairs can be seen here: https://electrovir.github.io/vira/book/styles/vira-theme.
+*
+* Consider using [`colorCss` from
+* @electrovir/color](https://electrovir.github.io/color/docs/functions/colorCss.html) for applying
+* a foreground and background color at the same time in CSS.
+*
+* ## Color Pairs
+*
+* Each color choice is stored in a color pair. Each color pair includes a foreground and a
+* background color. Foreground and background color pairs are set to specific lightness levels to
+* ensure a specific level of contrast, which you can choose from (as explained below). Most color
+* pairs include a color interacting with the page default color pair. These page defaults depend on
+* which theme you select: light mode or dark mode. The defaults are the following:
+*
+* - Light mode:
+*
+*   - Foreground: black
+*   - Background: white
+* - Dark mode:
+*
+*   - Foreground: light grey
+*   - Background: dark grey
+*
+* ## Choosing a Color
+*
+* Each color in the theme is a key following the pattern
+* `vira-{colorName}-{pairType}-{contrastLevel}`. (Note that there is also `viraThemeByKeys`, which
+* stores colors in nested objects, accessed with the pattern
+* `viraThemeByKeys[colorName][pairType][contrastLevel]`.) The following steps explain how to select
+* a color pair:
+*
+* 1. **Choose a color name.** Red, blue, etc. This is the color that you're trying to use.
+*
+*    - Examples:
+*
+*         - `viraTheme.colors['vira-red-foreground-body']`
+*         - `viraTheme.colors['vira-blue-foreground-body']`
+* 2. **Choose a color pair type.** This determines where the color name you chose is placed in the
+*    color pair.
+*
+*    - `foreground`: "Color in the foreground". In this color pair, the chosen color is the foreground
+*         and the page default background (white in light mode, dark grey in dark mode) is the
+*         background. The lightness level of the foreground, the chosen color, varies based on the
+*         selected contrast level (in the next step).
+*
+*         - Foreground: the chosen color (red, blue, etc.)
+*         - Background: the page default background (white in light mode, dark grey in dark mode).
+*         - Example: `viraTheme.colors['vira-red-foreground-body']`
+*         - Example: `viraTheme.colors['vira-blue-foreground-body']`
+*    - `behind-fg`: "Color behind foreground". In this color pair, the chosen color is the background
+*         and the page default foreground (black in light mode, light grey in dark mode) is the
+*         foreground. The lightness level of the background, the chosen color, varies based on the
+*         selected contrast level (in the next step).
+*
+*         - Foreground: the page default foreground (black in light mode, light grey in dark mode).
+*         - Background: the chosen color (red, blue, etc.)
+*         - Example: `viraTheme.colors['vira-red-behind-fg-body']`
+*         - Example: `viraTheme.colors['vira-blue-behind-fg-body']`
+*    - `behind-bg`: "Color behind background". In this color pair, the chosen color is the background
+*         and the page default background (white in light mode, dark grey in dark mode) is the
+*         foreground. The lightness level of the background, the chosen color, varies based on the
+*         selected contrast level (in the next step).
+*
+*         - Foreground: the page default background (white in light mode, dark grey in dark mode)
+*         - Background: the chosen color (red, blue, etc.)
+*         - Example: `viraTheme.colors['vira-red-behind-bg-body']`
+*         - Example: `viraTheme.colors['vira-blue-behind-bg-body']`
+*    - `on-self`: "Color on self". In this color pair, both the foreground and the background are a
+*         shade of the chosen color. The lightness level of the background chosen color varies
+*         based on the selected contrast level (in the next step). The lightness of the foreground
+*         chosen color is fixed based on the current theme: a dark foreground in light mode, a
+*         light foreground in dark mode (to remain similar to the page default foreground color).
+*
+*         - Foreground: the chosen color (red, blue, etc.)
+*         - Background: the chosen color (red, blue, etc.)
+*         - Example: `viraTheme.colors['vira-red-on-self-body']`
+*         - Example: `viraTheme.colors['vira-blue-on-self-body']`
+* 3. **Choose a contrast level.** Choose a level of contrast based on what you are applying color to.
+*    See https://electrovir.github.io/color/docs/variables/contrastLevels.html for more details on
+*    each contrast level as defined by APCA color contrast standards.
+*
+*    - `small-body`: Choose this for text or page elements that should be legible but are small in size
+*         (< 14px font size, similarly sized icons, etc.).
+*
+*         - The color pair is chosen to ensure about Lc 90 contrast (very high) between the foreground and
+*                   the background.
+*         - Example: `viraTheme.colors['vira-red-foreground-small-body']`: In light mode, this has a very
+*                   dark red foreground.
+*         - Example: `viraTheme.colors['vira-blue-on-self-small-body']`: In light mode, a very light blue is
+*                   used as the background color. (The foreground is a very dark blue.)
+*    - `body`: Chose this for text or page elements that should be legible and are a normal body text
+*         size (>= 14px font size).
+*
+*         - The color pair is chosen to ensure about Lc 75 contrast between the foreground and the
+*                   background.
+*         - Example: `viraTheme.colors['vira-red-foreground-body']`: In light mode, this has a dark red
+*                   foreground (not as dark as the `small-body` variant).
+*         - Example: `viraTheme.colors['vira-blue-on-self-body']`: In light mode, a light blue background is
+*                   used (but darker than the small-body contrast level). (The foreground is a very
+*                   dark blue.)
+*    - `non-body`: Chose this for text or page elements that should be legible but are larger in size
+*         (>= 24px font size with normal font weight) or are not a part of normal body text.
+*
+*         - The color pair is chosen to ensure about Lc 60 contrast between the foreground and the
+*                   background.
+*         - Example: `viraTheme.colors['vira-red-foreground-non-body']`: In light mode, this has slightly
+*                   dark red foreground.
+*         - Example: `viraTheme.colors['vira-blue-on-self-non-body']`: In light mode, a light blue background
+*                   is used (but darker than the body contrast level). (The foreground is a very
+*                   dark blue.)
+*    - `header`: Chose this for text or page elements that are heading or heading sized elements (>=24px
+*         bolded text or >=36px normal weight text).
+*
+*         - The color pair is chosen to ensure about Lc 45 contrast between the foreground and the
+*                   background.
+*         - Example: `viraTheme.colors['vira-red-foreground-header']`: In light mode, this has a very vibrant
+*                   red foreground.
+*         - Example: `viraTheme.colors['vira-blue-on-self-header']`: In light mode, a plain blue (not dark or
+*                   light) background is used. (The foreground is a very dark blue.)
+*    - `placeholder`: Chose this for text or page elements that are placeholders or disabled.
+*
+*         - The color pair is chosen to ensure about Lc 30 contrast between the foreground and the
+*                   background.
+*         - Example: `viraTheme.colors['vira-red-foreground-placeholder']`: In light mode, this has a light
+*                   red foreground.
+*         - Example: `viraTheme.colors['vira-blue-on-self-placeholder']`: In light mode, a dark blue
+*                   background is used. (The foreground is a very dark blue.)
+*    - `decoration`: Chose this for decorative page elements such as borders that, if not visible to the
+*         user (many users may not be able to distinguish this color pair's foreground from the
+*         background), do not reduce the usability of the page.
+*
+*         - The color pair is chosen to ensure about Lc 15 contrast between the foreground and the
+*                   background.
+*         - Example: `viraTheme.colors['vira-red-foreground-decoration']`: In light mode, this has a very
+*                   light red foreground.
+*         - Example: `viraTheme.colors['vira-blue-on-self-decoration']`: In light mode, a darker blue
+*                   background is used. (The foreground is a very dark blue.)
+*    - `invisible`: Choose this for decorative elements that are even harder-to-see (dimmer) than
+*         `decoration` elements. The foreground and background colors in a color pair in this
+*         contrast level should be treated as indistinguishable from each other to most of the
+*         human population.
+*
+*         - The color pair is chosen to ensure Lc 0 contrast between the foreground and the background.
+*         - Example: `viraTheme.colors['vira-red-foreground-invisible']`: In light mode, this has an
+*                   extremely light red foreground, essentially a pale pink.
+*         - Example: `viraTheme.colors['vira-blue-on-self-invisible']`: In light mode, an extremely dark blue
+*                   background is used. (The foreground is a very dark blue.)
+*
+*    There are also auxiliary contrast levels available which do not correspond to any specific
+*    element usage on a page:
+*
+*    - `highest-contrast`: Maximum possible contrast between the foreground and background (from the
+*         color palette). In many color pairs, this will be the same as the `small-body` contrast
+*         level.
+*    - `lowest-contrast`: Minimum possible contrast between the foreground and background (from the
+*         color palette). In many color pairs, this will be the same as the `invisible` contrast
+*         level.
+*
+* ## Examples
+*
+* To style an error message (red body text):
+*
+* ```css
+* color: ${viraTheme.colors['vira-red-foreground-body'].foreground.value};
+* ```
+*
+* To style a green banner with white text (in light mode) and black text (in dark mode):
+*
+* ```css
+* .banner {
+*     ${colorCss(viraTheme.colors['vira-green-behind-bg-body'])};
+* }
+* ```
+*
+* `viraThemeByKeys` for structured access:
+*
+* ```css
+* color: ${viraThemeByKeys.red.foreground.body.foreground.value};
+* ```
+*
+* @category Color
+*/
+var viraTheme = defineColorTheme({
+	foreground: "black",
+	background: viraLightModeBackground,
+	prefix: "vira"
+}, {
+	"vira-red-foreground-highest-contrast": { foreground: viraColorPalette["vira-red-1000"] },
+	"vira-red-foreground-small-body": { foreground: viraColorPalette["vira-red-800"] },
+	"vira-red-foreground-body": { foreground: viraColorPalette["vira-red-600"] },
+	"vira-red-foreground-non-body": { foreground: viraColorPalette["vira-red-500"] },
+	"vira-red-foreground-header": { foreground: viraColorPalette["vira-red-400"] },
+	"vira-red-foreground-placeholder": { foreground: viraColorPalette["vira-red-300"] },
+	"vira-red-foreground-decoration": { foreground: viraColorPalette["vira-red-200"] },
+	"vira-red-foreground-invisible": { foreground: viraColorPalette["vira-red-100"] },
+	"vira-red-foreground-lowest-contrast": { foreground: viraColorPalette["vira-red-50"] },
+	"vira-red-behind-bg-highest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-red-1000"]
+	},
+	"vira-red-behind-bg-small-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-red-700"]
+	},
+	"vira-red-behind-bg-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-red-600"]
+	},
+	"vira-red-behind-bg-non-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-red-500"]
+	},
+	"vira-red-behind-bg-header": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-red-400"]
+	},
+	"vira-red-behind-bg-placeholder": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-red-300"]
+	},
+	"vira-red-behind-bg-decoration": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-red-200"]
+	},
+	"vira-red-behind-bg-invisible": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-red-100"]
+	},
+	"vira-red-behind-bg-lowest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-red-50"]
+	},
+	"vira-red-behind-fg-highest-contrast": { background: viraColorPalette["vira-red-50"] },
+	"vira-red-behind-fg-small-body": { background: viraColorPalette["vira-red-100"] },
+	"vira-red-behind-fg-body": { background: viraColorPalette["vira-red-200"] },
+	"vira-red-behind-fg-non-body": { background: viraColorPalette["vira-red-300"] },
+	"vira-red-behind-fg-header": { background: viraColorPalette["vira-red-400"] },
+	"vira-red-behind-fg-placeholder": { background: viraColorPalette["vira-red-500"] },
+	"vira-red-behind-fg-decoration": { background: viraColorPalette["vira-red-600"] },
+	"vira-red-behind-fg-invisible": { background: viraColorPalette["vira-red-800"] },
+	"vira-red-behind-fg-lowest-contrast": { background: viraColorPalette["vira-red-1000"] },
+	"vira-red-on-self-highest-contrast": {
+		foreground: viraColorPalette["vira-red-1000"],
+		background: viraColorPalette["vira-red-50"]
+	},
+	"vira-red-on-self-small-body": {
+		foreground: viraColorPalette["vira-red-800"],
+		background: viraColorPalette["vira-red-50"]
+	},
+	"vira-red-on-self-body": {
+		foreground: viraColorPalette["vira-red-700"],
+		background: viraColorPalette["vira-red-100"]
+	},
+	"vira-red-on-self-non-body": {
+		foreground: viraColorPalette["vira-red-700"],
+		background: viraColorPalette["vira-red-200"]
+	},
+	"vira-red-on-self-header": {
+		foreground: viraColorPalette["vira-red-800"],
+		background: viraColorPalette["vira-red-350"]
+	},
+	"vira-red-on-self-placeholder": {
+		foreground: viraColorPalette["vira-red-800"],
+		background: viraColorPalette["vira-red-400"]
+	},
+	"vira-red-on-self-decoration": {
+		foreground: viraColorPalette["vira-red-800"],
+		background: viraColorPalette["vira-red-600"]
+	},
+	"vira-red-on-self-invisible": {
+		foreground: viraColorPalette["vira-red-800"],
+		background: viraColorPalette["vira-red-700"]
+	},
+	"vira-red-on-self-lowest-contrast": {
+		foreground: viraColorPalette["vira-red-800"],
+		background: viraColorPalette["vira-red-750"]
+	},
+	"vira-yellow-foreground-highest-contrast": { foreground: viraColorPalette["vira-yellow-1000"] },
+	"vira-yellow-foreground-small-body": { foreground: viraColorPalette["vira-yellow-900"] },
+	"vira-yellow-foreground-body": { foreground: viraColorPalette["vira-yellow-700"] },
+	"vira-yellow-foreground-non-body": { foreground: viraColorPalette["vira-yellow-600"] },
+	"vira-yellow-foreground-header": { foreground: viraColorPalette["vira-yellow-550"] },
+	"vira-yellow-foreground-placeholder": { foreground: viraColorPalette["vira-yellow-400"] },
+	"vira-yellow-foreground-decoration": { foreground: viraColorPalette["vira-yellow-350"] },
+	"vira-yellow-foreground-invisible": { foreground: viraColorPalette["vira-yellow-300"] },
+	"vira-yellow-foreground-lowest-contrast": { foreground: viraColorPalette["vira-yellow-50"] },
+	"vira-yellow-behind-bg-highest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-yellow-1000"]
+	},
+	"vira-yellow-behind-bg-small-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-yellow-800"]
+	},
+	"vira-yellow-behind-bg-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-yellow-700"]
+	},
+	"vira-yellow-behind-bg-non-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-yellow-600"]
+	},
+	"vira-yellow-behind-bg-header": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-yellow-500"]
+	},
+	"vira-yellow-behind-bg-placeholder": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-yellow-400"]
+	},
+	"vira-yellow-behind-bg-decoration": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-yellow-350"]
+	},
+	"vira-yellow-behind-bg-invisible": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-yellow-100"]
+	},
+	"vira-yellow-behind-bg-lowest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-yellow-50"]
+	},
+	"vira-yellow-behind-fg-highest-contrast": { background: viraColorPalette["vira-yellow-50"] },
+	"vira-yellow-behind-fg-small-body": { background: viraColorPalette["vira-yellow-200"] },
+	"vira-yellow-behind-fg-body": { background: viraColorPalette["vira-yellow-350"] },
+	"vira-yellow-behind-fg-non-body": { background: viraColorPalette["vira-yellow-400"] },
+	"vira-yellow-behind-fg-header": { background: viraColorPalette["vira-yellow-550"] },
+	"vira-yellow-behind-fg-placeholder": { background: viraColorPalette["vira-yellow-600"] },
+	"vira-yellow-behind-fg-decoration": { background: viraColorPalette["vira-yellow-700"] },
+	"vira-yellow-behind-fg-invisible": { background: viraColorPalette["vira-yellow-800"] },
+	"vira-yellow-behind-fg-lowest-contrast": { background: viraColorPalette["vira-yellow-1000"] },
+	"vira-yellow-on-self-highest-contrast": {
+		foreground: viraColorPalette["vira-yellow-1000"],
+		background: viraColorPalette["vira-yellow-50"]
+	},
+	"vira-yellow-on-self-small-body": {
+		foreground: viraColorPalette["vira-yellow-900"],
+		background: viraColorPalette["vira-yellow-100"]
+	},
+	"vira-yellow-on-self-body": {
+		foreground: viraColorPalette["vira-yellow-800"],
+		background: viraColorPalette["vira-yellow-200"]
+	},
+	"vira-yellow-on-self-non-body": {
+		foreground: viraColorPalette["vira-yellow-800"],
+		background: viraColorPalette["vira-yellow-350"]
+	},
+	"vira-yellow-on-self-header": {
+		foreground: viraColorPalette["vira-yellow-800"],
+		background: viraColorPalette["vira-yellow-500"]
+	},
+	"vira-yellow-on-self-placeholder": {
+		foreground: viraColorPalette["vira-yellow-800"],
+		background: viraColorPalette["vira-yellow-550"]
+	},
+	"vira-yellow-on-self-decoration": {
+		foreground: viraColorPalette["vira-yellow-800"],
+		background: viraColorPalette["vira-yellow-600"]
+	},
+	"vira-yellow-on-self-invisible": {
+		foreground: viraColorPalette["vira-yellow-800"],
+		background: viraColorPalette["vira-yellow-700"]
+	},
+	"vira-yellow-on-self-lowest-contrast": {
+		foreground: viraColorPalette["vira-yellow-800"],
+		background: viraColorPalette["vira-yellow-750"]
+	},
+	"vira-green-foreground-highest-contrast": { foreground: viraColorPalette["vira-green-1000"] },
+	"vira-green-foreground-small-body": { foreground: viraColorPalette["vira-green-800"] },
+	"vira-green-foreground-body": { foreground: viraColorPalette["vira-green-750"] },
+	"vira-green-foreground-non-body": { foreground: viraColorPalette["vira-green-600"] },
+	"vira-green-foreground-header": { foreground: viraColorPalette["vira-green-500"] },
+	"vira-green-foreground-placeholder": { foreground: viraColorPalette["vira-green-450"] },
+	"vira-green-foreground-decoration": { foreground: viraColorPalette["vira-green-400"] },
+	"vira-green-foreground-invisible": { foreground: viraColorPalette["vira-green-200"] },
+	"vira-green-foreground-lowest-contrast": { foreground: viraColorPalette["vira-green-50"] },
+	"vira-green-behind-bg-highest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-green-1000"]
+	},
+	"vira-green-behind-bg-small-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-green-800"]
+	},
+	"vira-green-behind-bg-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-green-700"]
+	},
+	"vira-green-behind-bg-non-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-green-500"]
+	},
+	"vira-green-behind-bg-header": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-green-450"]
+	},
+	"vira-green-behind-bg-placeholder": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-green-400"]
+	},
+	"vira-green-behind-bg-decoration": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-green-300"]
+	},
+	"vira-green-behind-bg-invisible": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-green-200"]
+	},
+	"vira-green-behind-bg-lowest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-green-50"]
+	},
+	"vira-green-behind-fg-highest-contrast": { background: viraColorPalette["vira-green-50"] },
+	"vira-green-behind-fg-small-body": { background: viraColorPalette["vira-green-200"] },
+	"vira-green-behind-fg-body": { background: viraColorPalette["vira-green-400"] },
+	"vira-green-behind-fg-non-body": { background: viraColorPalette["vira-green-450"] },
+	"vira-green-behind-fg-header": { background: viraColorPalette["vira-green-500"] },
+	"vira-green-behind-fg-placeholder": { background: viraColorPalette["vira-green-600"] },
+	"vira-green-behind-fg-decoration": { background: viraColorPalette["vira-green-700"] },
+	"vira-green-behind-fg-invisible": { background: viraColorPalette["vira-green-900"] },
+	"vira-green-behind-fg-lowest-contrast": { background: viraColorPalette["vira-green-1000"] },
+	"vira-green-on-self-highest-contrast": {
+		foreground: viraColorPalette["vira-green-1000"],
+		background: viraColorPalette["vira-green-50"]
+	},
+	"vira-green-on-self-small-body": {
+		foreground: viraColorPalette["vira-green-850"],
+		background: viraColorPalette["vira-green-100"]
+	},
+	"vira-green-on-self-body": {
+		foreground: viraColorPalette["vira-green-800"],
+		background: viraColorPalette["vira-green-200"]
+	},
+	"vira-green-on-self-non-body": {
+		foreground: viraColorPalette["vira-green-850"],
+		background: viraColorPalette["vira-green-400"]
+	},
+	"vira-green-on-self-header": {
+		foreground: viraColorPalette["vira-green-850"],
+		background: viraColorPalette["vira-green-450"]
+	},
+	"vira-green-on-self-placeholder": {
+		foreground: viraColorPalette["vira-green-850"],
+		background: viraColorPalette["vira-green-500"]
+	},
+	"vira-green-on-self-decoration": {
+		foreground: viraColorPalette["vira-green-850"],
+		background: viraColorPalette["vira-green-700"]
+	},
+	"vira-green-on-self-invisible": {
+		foreground: viraColorPalette["vira-green-850"],
+		background: viraColorPalette["vira-green-750"]
+	},
+	"vira-green-on-self-lowest-contrast": {
+		foreground: viraColorPalette["vira-green-850"],
+		background: viraColorPalette["vira-green-800"]
+	},
+	"vira-teal-foreground-highest-contrast": { foreground: viraColorPalette["vira-teal-1000"] },
+	"vira-teal-foreground-small-body": { foreground: viraColorPalette["vira-teal-900"] },
+	"vira-teal-foreground-body": { foreground: viraColorPalette["vira-teal-800"] },
+	"vira-teal-foreground-non-body": { foreground: viraColorPalette["vira-teal-600"] },
+	"vira-teal-foreground-header": { foreground: viraColorPalette["vira-teal-500"] },
+	"vira-teal-foreground-placeholder": { foreground: viraColorPalette["vira-teal-400"] },
+	"vira-teal-foreground-decoration": { foreground: viraColorPalette["vira-teal-300"] },
+	"vira-teal-foreground-invisible": { foreground: viraColorPalette["vira-teal-200"] },
+	"vira-teal-foreground-lowest-contrast": { foreground: viraColorPalette["vira-teal-50"] },
+	"vira-teal-behind-bg-highest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-teal-1000"]
+	},
+	"vira-teal-behind-bg-small-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-teal-800"]
+	},
+	"vira-teal-behind-bg-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-teal-700"]
+	},
+	"vira-teal-behind-bg-non-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-teal-600"]
+	},
+	"vira-teal-behind-bg-header": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-teal-450"]
+	},
+	"vira-teal-behind-bg-placeholder": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-teal-400"]
+	},
+	"vira-teal-behind-bg-decoration": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-teal-300"]
+	},
+	"vira-teal-behind-bg-invisible": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-teal-200"]
+	},
+	"vira-teal-behind-bg-lowest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-teal-50"]
+	},
+	"vira-teal-behind-fg-highest-contrast": { background: viraColorPalette["vira-teal-50"] },
+	"vira-teal-behind-fg-small-body": { background: viraColorPalette["vira-teal-200"] },
+	"vira-teal-behind-fg-body": { background: viraColorPalette["vira-teal-300"] },
+	"vira-teal-behind-fg-non-body": { background: viraColorPalette["vira-teal-400"] },
+	"vira-teal-behind-fg-header": { background: viraColorPalette["vira-teal-500"] },
+	"vira-teal-behind-fg-placeholder": { background: viraColorPalette["vira-teal-600"] },
+	"vira-teal-behind-fg-decoration": { background: viraColorPalette["vira-teal-750"] },
+	"vira-teal-behind-fg-invisible": { background: viraColorPalette["vira-teal-900"] },
+	"vira-teal-behind-fg-lowest-contrast": { background: viraColorPalette["vira-teal-1000"] },
+	"vira-teal-on-self-highest-contrast": {
+		foreground: viraColorPalette["vira-teal-1000"],
+		background: viraColorPalette["vira-teal-50"]
+	},
+	"vira-teal-on-self-small-body": {
+		foreground: viraColorPalette["vira-teal-850"],
+		background: viraColorPalette["vira-teal-50"]
+	},
+	"vira-teal-on-self-body": {
+		foreground: viraColorPalette["vira-teal-850"],
+		background: viraColorPalette["vira-teal-200"]
+	},
+	"vira-teal-on-self-non-body": {
+		foreground: viraColorPalette["vira-teal-850"],
+		background: viraColorPalette["vira-teal-300"]
+	},
+	"vira-teal-on-self-header": {
+		foreground: viraColorPalette["vira-teal-850"],
+		background: viraColorPalette["vira-teal-400"]
+	},
+	"vira-teal-on-self-placeholder": {
+		foreground: viraColorPalette["vira-teal-850"],
+		background: viraColorPalette["vira-teal-500"]
+	},
+	"vira-teal-on-self-decoration": {
+		foreground: viraColorPalette["vira-teal-850"],
+		background: viraColorPalette["vira-teal-700"]
+	},
+	"vira-teal-on-self-invisible": {
+		foreground: viraColorPalette["vira-teal-850"],
+		background: viraColorPalette["vira-teal-750"]
+	},
+	"vira-teal-on-self-lowest-contrast": {
+		foreground: viraColorPalette["vira-teal-850"],
+		background: viraColorPalette["vira-teal-800"]
+	},
+	"vira-blue-foreground-highest-contrast": { foreground: viraColorPalette["vira-blue-1000"] },
+	"vira-blue-foreground-small-body": { foreground: viraColorPalette["vira-blue-900"] },
+	"vira-blue-foreground-body": { foreground: viraColorPalette["vira-blue-800"] },
+	"vira-blue-foreground-non-body": { foreground: viraColorPalette["vira-blue-500"] },
+	"vira-blue-foreground-header": { foreground: viraColorPalette["vira-blue-450"] },
+	"vira-blue-foreground-placeholder": { foreground: viraColorPalette["vira-blue-400"] },
+	"vira-blue-foreground-decoration": { foreground: viraColorPalette["vira-blue-300"] },
+	"vira-blue-foreground-invisible": { foreground: viraColorPalette["vira-blue-200"] },
+	"vira-blue-foreground-lowest-contrast": { foreground: viraColorPalette["vira-blue-50"] },
+	"vira-blue-behind-bg-highest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-blue-1000"]
+	},
+	"vira-blue-behind-bg-small-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-blue-800"]
+	},
+	"vira-blue-behind-bg-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-blue-600"]
+	},
+	"vira-blue-behind-bg-non-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-blue-500"]
+	},
+	"vira-blue-behind-bg-header": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-blue-450"]
+	},
+	"vira-blue-behind-bg-placeholder": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-blue-400"]
+	},
+	"vira-blue-behind-bg-decoration": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-blue-300"]
+	},
+	"vira-blue-behind-bg-invisible": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-blue-200"]
+	},
+	"vira-blue-behind-bg-lowest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-blue-50"]
+	},
+	"vira-blue-behind-fg-highest-contrast": { background: viraColorPalette["vira-blue-50"] },
+	"vira-blue-behind-fg-small-body": { background: viraColorPalette["vira-blue-200"] },
+	"vira-blue-behind-fg-body": { background: viraColorPalette["vira-blue-300"] },
+	"vira-blue-behind-fg-non-body": { background: viraColorPalette["vira-blue-400"] },
+	"vira-blue-behind-fg-header": { background: viraColorPalette["vira-blue-450"] },
+	"vira-blue-behind-fg-placeholder": { background: viraColorPalette["vira-blue-500"] },
+	"vira-blue-behind-fg-decoration": { background: viraColorPalette["vira-blue-700"] },
+	"vira-blue-behind-fg-invisible": { background: viraColorPalette["vira-blue-900"] },
+	"vira-blue-behind-fg-lowest-contrast": { background: viraColorPalette["vira-blue-1000"] },
+	"vira-blue-on-self-highest-contrast": {
+		foreground: viraColorPalette["vira-blue-1000"],
+		background: viraColorPalette["vira-blue-50"]
+	},
+	"vira-blue-on-self-small-body": {
+		foreground: viraColorPalette["vira-blue-850"],
+		background: viraColorPalette["vira-blue-50"]
+	},
+	"vira-blue-on-self-body": {
+		foreground: viraColorPalette["vira-blue-850"],
+		background: viraColorPalette["vira-blue-200"]
+	},
+	"vira-blue-on-self-non-body": {
+		foreground: viraColorPalette["vira-blue-700"],
+		background: viraColorPalette["vira-blue-200"]
+	},
+	"vira-blue-on-self-header": {
+		foreground: viraColorPalette["vira-blue-700"],
+		background: viraColorPalette["vira-blue-300"]
+	},
+	"vira-blue-on-self-placeholder": {
+		foreground: viraColorPalette["vira-blue-850"],
+		background: viraColorPalette["vira-blue-450"]
+	},
+	"vira-blue-on-self-decoration": {
+		foreground: viraColorPalette["vira-blue-850"],
+		background: viraColorPalette["vira-blue-600"]
+	},
+	"vira-blue-on-self-invisible": {
+		foreground: viraColorPalette["vira-blue-850"],
+		background: viraColorPalette["vira-blue-700"]
+	},
+	"vira-blue-on-self-lowest-contrast": {
+		foreground: viraColorPalette["vira-blue-850"],
+		background: viraColorPalette["vira-blue-800"]
+	},
+	"vira-brand-foreground-highest-contrast": { foreground: viraColorPalette["vira-brand-1000"] },
+	"vira-brand-foreground-small-body": { foreground: viraColorPalette["vira-brand-900"] },
+	"vira-brand-foreground-body": { foreground: viraColorPalette["vira-brand-800"] },
+	"vira-brand-foreground-non-body": { foreground: viraColorPalette["vira-brand-500"] },
+	"vira-brand-foreground-header": { foreground: viraColorPalette["vira-brand-450"] },
+	"vira-brand-foreground-placeholder": { foreground: viraColorPalette["vira-brand-400"] },
+	"vira-brand-foreground-decoration": { foreground: viraColorPalette["vira-brand-300"] },
+	"vira-brand-foreground-invisible": { foreground: viraColorPalette["vira-brand-200"] },
+	"vira-brand-foreground-lowest-contrast": { foreground: viraColorPalette["vira-brand-50"] },
+	"vira-brand-behind-bg-highest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-brand-1000"]
+	},
+	"vira-brand-behind-bg-small-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-brand-800"]
+	},
+	"vira-brand-behind-bg-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-brand-600"]
+	},
+	"vira-brand-behind-bg-non-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-brand-500"]
+	},
+	"vira-brand-behind-bg-header": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-brand-450"]
+	},
+	"vira-brand-behind-bg-placeholder": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-brand-400"]
+	},
+	"vira-brand-behind-bg-decoration": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-brand-300"]
+	},
+	"vira-brand-behind-bg-invisible": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-brand-200"]
+	},
+	"vira-brand-behind-bg-lowest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-brand-50"]
+	},
+	"vira-brand-behind-fg-highest-contrast": { background: viraColorPalette["vira-brand-50"] },
+	"vira-brand-behind-fg-small-body": { background: viraColorPalette["vira-brand-200"] },
+	"vira-brand-behind-fg-body": { background: viraColorPalette["vira-brand-300"] },
+	"vira-brand-behind-fg-non-body": { background: viraColorPalette["vira-brand-400"] },
+	"vira-brand-behind-fg-header": { background: viraColorPalette["vira-brand-450"] },
+	"vira-brand-behind-fg-placeholder": { background: viraColorPalette["vira-brand-500"] },
+	"vira-brand-behind-fg-decoration": { background: viraColorPalette["vira-brand-700"] },
+	"vira-brand-behind-fg-invisible": { background: viraColorPalette["vira-brand-900"] },
+	"vira-brand-behind-fg-lowest-contrast": { background: viraColorPalette["vira-brand-1000"] },
+	"vira-brand-on-self-highest-contrast": {
+		foreground: viraColorPalette["vira-brand-1000"],
+		background: viraColorPalette["vira-brand-50"]
+	},
+	"vira-brand-on-self-small-body": {
+		foreground: viraColorPalette["vira-brand-850"],
+		background: viraColorPalette["vira-brand-50"]
+	},
+	"vira-brand-on-self-body": {
+		foreground: viraColorPalette["vira-brand-850"],
+		background: viraColorPalette["vira-brand-200"]
+	},
+	"vira-brand-on-self-non-body": {
+		foreground: viraColorPalette["vira-brand-700"],
+		background: viraColorPalette["vira-brand-200"]
+	},
+	"vira-brand-on-self-header": {
+		foreground: viraColorPalette["vira-brand-700"],
+		background: viraColorPalette["vira-brand-300"]
+	},
+	"vira-brand-on-self-placeholder": {
+		foreground: viraColorPalette["vira-brand-850"],
+		background: viraColorPalette["vira-brand-450"]
+	},
+	"vira-brand-on-self-decoration": {
+		foreground: viraColorPalette["vira-brand-850"],
+		background: viraColorPalette["vira-brand-600"]
+	},
+	"vira-brand-on-self-invisible": {
+		foreground: viraColorPalette["vira-brand-850"],
+		background: viraColorPalette["vira-brand-700"]
+	},
+	"vira-brand-on-self-lowest-contrast": {
+		foreground: viraColorPalette["vira-brand-850"],
+		background: viraColorPalette["vira-brand-800"]
+	},
+	"vira-purple-foreground-highest-contrast": { foreground: viraColorPalette["vira-purple-1000"] },
+	"vira-purple-foreground-small-body": { foreground: viraColorPalette["vira-purple-800"] },
+	"vira-purple-foreground-body": { foreground: viraColorPalette["vira-purple-600"] },
+	"vira-purple-foreground-non-body": { foreground: viraColorPalette["vira-purple-400"] },
+	"vira-purple-foreground-header": { foreground: viraColorPalette["vira-purple-350"] },
+	"vira-purple-foreground-placeholder": { foreground: viraColorPalette["vira-purple-300"] },
+	"vira-purple-foreground-decoration": { foreground: viraColorPalette["vira-purple-200"] },
+	"vira-purple-foreground-invisible": { foreground: viraColorPalette["vira-purple-100"] },
+	"vira-purple-foreground-lowest-contrast": { foreground: viraColorPalette["vira-purple-50"] },
+	"vira-purple-behind-bg-highest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-purple-1000"]
+	},
+	"vira-purple-behind-bg-small-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-purple-800"]
+	},
+	"vira-purple-behind-bg-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-purple-500"]
+	},
+	"vira-purple-behind-bg-non-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-purple-400"]
+	},
+	"vira-purple-behind-bg-header": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-purple-300"]
+	},
+	"vira-purple-behind-bg-placeholder": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-purple-250"]
+	},
+	"vira-purple-behind-bg-decoration": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-purple-200"]
+	},
+	"vira-purple-behind-bg-invisible": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-purple-100"]
+	},
+	"vira-purple-behind-bg-lowest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-purple-50"]
+	},
+	"vira-purple-behind-fg-highest-contrast": { background: viraColorPalette["vira-purple-50"] },
+	"vira-purple-behind-fg-small-body": { background: viraColorPalette["vira-purple-100"] },
+	"vira-purple-behind-fg-body": { background: viraColorPalette["vira-purple-200"] },
+	"vira-purple-behind-fg-non-body": { background: viraColorPalette["vira-purple-300"] },
+	"vira-purple-behind-fg-header": { background: viraColorPalette["vira-purple-350"] },
+	"vira-purple-behind-fg-placeholder": { background: viraColorPalette["vira-purple-400"] },
+	"vira-purple-behind-fg-decoration": { background: viraColorPalette["vira-purple-600"] },
+	"vira-purple-behind-fg-invisible": { background: viraColorPalette["vira-purple-800"] },
+	"vira-purple-behind-fg-lowest-contrast": { background: viraColorPalette["vira-purple-1000"] },
+	"vira-purple-on-self-highest-contrast": {
+		foreground: viraColorPalette["vira-purple-1000"],
+		background: viraColorPalette["vira-purple-50"]
+	},
+	"vira-purple-on-self-small-body": {
+		foreground: viraColorPalette["vira-purple-850"],
+		background: viraColorPalette["vira-purple-50"]
+	},
+	"vira-purple-on-self-body": {
+		foreground: viraColorPalette["vira-purple-800"],
+		background: viraColorPalette["vira-purple-100"]
+	},
+	"vira-purple-on-self-non-body": {
+		foreground: viraColorPalette["vira-purple-800"],
+		background: viraColorPalette["vira-purple-200"]
+	},
+	"vira-purple-on-self-header": {
+		foreground: viraColorPalette["vira-purple-850"],
+		background: viraColorPalette["vira-purple-300"]
+	},
+	"vira-purple-on-self-placeholder": {
+		foreground: viraColorPalette["vira-purple-850"],
+		background: viraColorPalette["vira-purple-400"]
+	},
+	"vira-purple-on-self-decoration": {
+		foreground: viraColorPalette["vira-purple-850"],
+		background: viraColorPalette["vira-purple-500"]
+	},
+	"vira-purple-on-self-invisible": {
+		foreground: viraColorPalette["vira-purple-850"],
+		background: viraColorPalette["vira-purple-700"]
+	},
+	"vira-purple-on-self-lowest-contrast": {
+		foreground: viraColorPalette["vira-purple-850"],
+		background: viraColorPalette["vira-purple-800"]
+	},
+	"vira-pink-foreground-highest-contrast": { foreground: viraColorPalette["vira-pink-1000"] },
+	"vira-pink-foreground-small-body": { foreground: viraColorPalette["vira-pink-900"] },
+	"vira-pink-foreground-body": { foreground: viraColorPalette["vira-pink-700"] },
+	"vira-pink-foreground-non-body": { foreground: viraColorPalette["vira-pink-600"] },
+	"vira-pink-foreground-header": { foreground: viraColorPalette["vira-pink-450"] },
+	"vira-pink-foreground-placeholder": { foreground: viraColorPalette["vira-pink-400"] },
+	"vira-pink-foreground-decoration": { foreground: viraColorPalette["vira-pink-300"] },
+	"vira-pink-foreground-invisible": { foreground: viraColorPalette["vira-pink-200"] },
+	"vira-pink-foreground-lowest-contrast": { foreground: viraColorPalette["vira-pink-50"] },
+	"vira-pink-behind-bg-highest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-pink-1000"]
+	},
+	"vira-pink-behind-bg-small-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-pink-800"]
+	},
+	"vira-pink-behind-bg-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-pink-700"]
+	},
+	"vira-pink-behind-bg-non-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-pink-500"]
+	},
+	"vira-pink-behind-bg-header": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-pink-450"]
+	},
+	"vira-pink-behind-bg-placeholder": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-pink-400"]
+	},
+	"vira-pink-behind-bg-decoration": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-pink-300"]
+	},
+	"vira-pink-behind-bg-invisible": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-pink-100"]
+	},
+	"vira-pink-behind-bg-lowest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-pink-50"]
+	},
+	"vira-pink-behind-fg-highest-contrast": { background: viraColorPalette["vira-pink-50"] },
+	"vira-pink-behind-fg-small-body": { background: viraColorPalette["vira-pink-100"] },
+	"vira-pink-behind-fg-body": { background: viraColorPalette["vira-pink-300"] },
+	"vira-pink-behind-fg-non-body": { background: viraColorPalette["vira-pink-400"] },
+	"vira-pink-behind-fg-header": { background: viraColorPalette["vira-pink-450"] },
+	"vira-pink-behind-fg-placeholder": { background: viraColorPalette["vira-pink-600"] },
+	"vira-pink-behind-fg-decoration": { background: viraColorPalette["vira-pink-800"] },
+	"vira-pink-behind-fg-invisible": { background: viraColorPalette["vira-pink-900"] },
+	"vira-pink-behind-fg-lowest-contrast": { background: viraColorPalette["vira-pink-1000"] },
+	"vira-pink-on-self-highest-contrast": {
+		foreground: viraColorPalette["vira-pink-1000"],
+		background: viraColorPalette["vira-pink-50"]
+	},
+	"vira-pink-on-self-small-body": {
+		foreground: viraColorPalette["vira-pink-900"],
+		background: viraColorPalette["vira-pink-100"]
+	},
+	"vira-pink-on-self-body": {
+		foreground: viraColorPalette["vira-pink-900"],
+		background: viraColorPalette["vira-pink-200"]
+	},
+	"vira-pink-on-self-non-body": {
+		foreground: viraColorPalette["vira-pink-900"],
+		background: viraColorPalette["vira-pink-300"]
+	},
+	"vira-pink-on-self-header": {
+		foreground: viraColorPalette["vira-pink-900"],
+		background: viraColorPalette["vira-pink-400"]
+	},
+	"vira-pink-on-self-placeholder": {
+		foreground: viraColorPalette["vira-pink-900"],
+		background: viraColorPalette["vira-pink-500"]
+	},
+	"vira-pink-on-self-decoration": {
+		foreground: viraColorPalette["vira-pink-900"],
+		background: viraColorPalette["vira-pink-700"]
+	},
+	"vira-pink-on-self-invisible": {
+		foreground: viraColorPalette["vira-pink-900"],
+		background: viraColorPalette["vira-pink-800"]
+	},
+	"vira-pink-on-self-lowest-contrast": {
+		foreground: viraColorPalette["vira-pink-900"],
+		background: viraColorPalette["vira-pink-850"]
+	},
+	"vira-grey-foreground-highest-contrast": { foreground: viraColorPalette["vira-grey-1000"] },
+	"vira-grey-foreground-small-body": { foreground: viraColorPalette["vira-grey-750"] },
+	"vira-grey-foreground-body": { foreground: viraColorPalette["vira-grey-550"] },
+	"vira-grey-foreground-non-body": { foreground: viraColorPalette["vira-grey-500"] },
+	"vira-grey-foreground-header": { foreground: viraColorPalette["vira-grey-450"] },
+	"vira-grey-foreground-placeholder": { foreground: viraColorPalette["vira-grey-400"] },
+	"vira-grey-foreground-decoration": { foreground: viraColorPalette["vira-grey-300"] },
+	"vira-grey-foreground-invisible": { foreground: viraColorPalette["vira-grey-100"] },
+	"vira-grey-foreground-lowest-contrast": { foreground: viraColorPalette["vira-grey-50"] },
+	"vira-grey-behind-bg-highest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-grey-1000"]
+	},
+	"vira-grey-behind-bg-small-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-grey-600"]
+	},
+	"vira-grey-behind-bg-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-grey-550"]
+	},
+	"vira-grey-behind-bg-non-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-grey-450"]
+	},
+	"vira-grey-behind-bg-header": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-grey-400"]
+	},
+	"vira-grey-behind-bg-placeholder": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-grey-350"]
+	},
+	"vira-grey-behind-bg-decoration": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-grey-300"]
+	},
+	"vira-grey-behind-bg-invisible": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-grey-100"]
+	},
+	"vira-grey-behind-bg-lowest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-grey-50"]
+	},
+	"vira-grey-behind-fg-highest-contrast": { background: viraColorPalette["vira-grey-50"] },
+	"vira-grey-behind-fg-small-body": { background: viraColorPalette["vira-grey-100"] },
+	"vira-grey-behind-fg-body": { background: viraColorPalette["vira-grey-300"] },
+	"vira-grey-behind-fg-non-body": { background: viraColorPalette["vira-grey-400"] },
+	"vira-grey-behind-fg-header": { background: viraColorPalette["vira-grey-450"] },
+	"vira-grey-behind-fg-placeholder": { background: viraColorPalette["vira-grey-500"] },
+	"vira-grey-behind-fg-decoration": { background: viraColorPalette["vira-grey-550"] },
+	"vira-grey-behind-fg-invisible": { background: viraColorPalette["vira-grey-600"] },
+	"vira-grey-behind-fg-lowest-contrast": { background: viraColorPalette["vira-grey-1000"] },
+	"vira-grey-on-self-highest-contrast": {
+		foreground: viraColorPalette["vira-grey-1000"],
+		background: viraColorPalette["vira-grey-50"]
+	},
+	"vira-grey-on-self-small-body": {
+		foreground: viraColorPalette["vira-grey-650"],
+		background: viraColorPalette["vira-grey-50"]
+	},
+	"vira-grey-on-self-body": {
+		foreground: viraColorPalette["vira-grey-600"],
+		background: viraColorPalette["vira-grey-200"]
+	},
+	"vira-grey-on-self-non-body": {
+		foreground: viraColorPalette["vira-grey-750"],
+		background: viraColorPalette["vira-grey-350"]
+	},
+	"vira-grey-on-self-header": {
+		foreground: viraColorPalette["vira-grey-650"],
+		background: viraColorPalette["vira-grey-400"]
+	},
+	"vira-grey-on-self-placeholder": {
+		foreground: viraColorPalette["vira-grey-650"],
+		background: viraColorPalette["vira-grey-450"]
+	},
+	"vira-grey-on-self-decoration": {
+		foreground: viraColorPalette["vira-grey-650"],
+		background: viraColorPalette["vira-grey-500"]
+	},
+	"vira-grey-on-self-invisible": {
+		foreground: viraColorPalette["vira-grey-650"],
+		background: viraColorPalette["vira-grey-550"]
+	},
+	"vira-grey-on-self-lowest-contrast": {
+		foreground: viraColorPalette["vira-grey-650"],
+		background: viraColorPalette["vira-grey-600"]
+	},
+	"vira-tan-foreground-highest-contrast": { foreground: viraColorPalette["vira-tan-1000"] },
+	"vira-tan-foreground-small-body": { foreground: viraColorPalette["vira-tan-900"] },
+	"vira-tan-foreground-body": { foreground: viraColorPalette["vira-tan-700"] },
+	"vira-tan-foreground-non-body": { foreground: viraColorPalette["vira-tan-500"] },
+	"vira-tan-foreground-header": { foreground: viraColorPalette["vira-tan-450"] },
+	"vira-tan-foreground-placeholder": { foreground: viraColorPalette["vira-tan-400"] },
+	"vira-tan-foreground-decoration": { foreground: viraColorPalette["vira-tan-300"] },
+	"vira-tan-foreground-invisible": { foreground: viraColorPalette["vira-tan-200"] },
+	"vira-tan-foreground-lowest-contrast": { foreground: viraColorPalette["vira-tan-50"] },
+	"vira-tan-behind-bg-highest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-tan-1000"]
+	},
+	"vira-tan-behind-bg-small-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-tan-800"]
+	},
+	"vira-tan-behind-bg-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-tan-700"]
+	},
+	"vira-tan-behind-bg-non-body": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-tan-500"]
+	},
+	"vira-tan-behind-bg-header": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-tan-450"]
+	},
+	"vira-tan-behind-bg-placeholder": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-tan-400"]
+	},
+	"vira-tan-behind-bg-decoration": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-tan-300"]
+	},
+	"vira-tan-behind-bg-invisible": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-tan-100"]
+	},
+	"vira-tan-behind-bg-lowest-contrast": {
+		foreground: { refDefaultBackground: true },
+		background: viraColorPalette["vira-tan-50"]
+	},
+	"vira-tan-behind-fg-highest-contrast": { background: viraColorPalette["vira-tan-50"] },
+	"vira-tan-behind-fg-small-body": { background: viraColorPalette["vira-tan-200"] },
+	"vira-tan-behind-fg-body": { background: viraColorPalette["vira-tan-300"] },
+	"vira-tan-behind-fg-non-body": { background: viraColorPalette["vira-tan-400"] },
+	"vira-tan-behind-fg-header": { background: viraColorPalette["vira-tan-450"] },
+	"vira-tan-behind-fg-placeholder": { background: viraColorPalette["vira-tan-600"] },
+	"vira-tan-behind-fg-decoration": { background: viraColorPalette["vira-tan-700"] },
+	"vira-tan-behind-fg-invisible": { background: viraColorPalette["vira-tan-800"] },
+	"vira-tan-behind-fg-lowest-contrast": { background: viraColorPalette["vira-tan-1000"] },
+	"vira-tan-on-self-highest-contrast": {
+		foreground: viraColorPalette["vira-tan-1000"],
+		background: viraColorPalette["vira-tan-50"]
+	},
+	"vira-tan-on-self-small-body": {
+		foreground: viraColorPalette["vira-tan-850"],
+		background: viraColorPalette["vira-tan-50"]
+	},
+	"vira-tan-on-self-body": {
+		foreground: viraColorPalette["vira-tan-850"],
+		background: viraColorPalette["vira-tan-200"]
+	},
+	"vira-tan-on-self-non-body": {
+		foreground: viraColorPalette["vira-tan-850"],
+		background: viraColorPalette["vira-tan-300"]
+	},
+	"vira-tan-on-self-header": {
+		foreground: viraColorPalette["vira-tan-850"],
+		background: viraColorPalette["vira-tan-400"]
+	},
+	"vira-tan-on-self-placeholder": {
+		foreground: viraColorPalette["vira-tan-850"],
+		background: viraColorPalette["vira-tan-500"]
+	},
+	"vira-tan-on-self-decoration": {
+		foreground: viraColorPalette["vira-tan-850"],
+		background: viraColorPalette["vira-tan-600"]
+	},
+	"vira-tan-on-self-invisible": {
+		foreground: viraColorPalette["vira-tan-850"],
+		background: viraColorPalette["vira-tan-700"]
+	},
+	"vira-tan-on-self-lowest-contrast": {
+		foreground: viraColorPalette["vira-tan-850"],
+		background: viraColorPalette["vira-tan-800"]
+	},
+	"vira-disabled": {
+		foreground: viraColorPalette["vira-grey-400"],
+		background: viraColorPalette["vira-grey-300"]
+	}
+});
+/**
+* The page background color for {@link viraThemeDarkOverride}.
+*
+* @category Color
+*/
+var viraDarkModeBackground = "#1E1E1E";
+/**
+* Dark mode override for {@link viraTheme}.
+*
+* @category Color
+*/
+var viraThemeDarkOverride = defineColorThemeOverride(viraTheme, "dark", {
+	defaultOverride: {
+		foreground: "#EBEBEB",
+		background: viraDarkModeBackground
+	},
+	colorOverrides: {
+		"vira-red-foreground-highest-contrast": { foreground: viraColorPalette["vira-red-50"] },
+		"vira-red-foreground-small-body": { foreground: viraColorPalette["vira-red-100"] },
+		"vira-red-foreground-body": { foreground: viraColorPalette["vira-red-200"] },
+		"vira-red-foreground-non-body": { foreground: viraColorPalette["vira-red-300"] },
+		"vira-red-foreground-placeholder": { foreground: viraColorPalette["vira-red-500"] },
+		"vira-red-foreground-decoration": { foreground: viraColorPalette["vira-red-600"] },
+		"vira-red-foreground-invisible": { foreground: viraColorPalette["vira-red-800"] },
+		"vira-red-foreground-lowest-contrast": { foreground: viraColorPalette["vira-red-1000"] },
+		"vira-red-behind-bg-highest-contrast": { background: viraColorPalette["vira-red-50"] },
+		"vira-red-behind-bg-small-body": { background: viraColorPalette["vira-red-100"] },
+		"vira-red-behind-bg-body": { background: viraColorPalette["vira-red-200"] },
+		"vira-red-behind-bg-non-body": { background: viraColorPalette["vira-red-300"] },
+		"vira-red-behind-bg-placeholder": { background: viraColorPalette["vira-red-500"] },
+		"vira-red-behind-bg-decoration": { background: viraColorPalette["vira-red-600"] },
+		"vira-red-behind-bg-invisible": { background: viraColorPalette["vira-red-800"] },
+		"vira-red-behind-bg-lowest-contrast": { background: viraColorPalette["vira-red-1000"] },
+		"vira-red-behind-fg-highest-contrast": { background: viraColorPalette["vira-red-1000"] },
+		"vira-red-behind-fg-small-body": { background: viraColorPalette["vira-red-1000"] },
+		"vira-red-behind-fg-body": { background: viraColorPalette["vira-red-850"] },
+		"vira-red-behind-fg-non-body": { background: viraColorPalette["vira-red-500"] },
+		"vira-red-behind-fg-placeholder": { background: viraColorPalette["vira-red-400"] },
+		"vira-red-behind-fg-decoration": { background: viraColorPalette["vira-red-300"] },
+		"vira-red-behind-fg-invisible": { background: viraColorPalette["vira-red-100"] },
+		"vira-red-behind-fg-lowest-contrast": { background: viraColorPalette["vira-red-50"] },
+		"vira-red-on-self-highest-contrast": {
+			foreground: viraColorPalette["vira-red-50"],
+			background: viraColorPalette["vira-red-1000"]
+		},
+		"vira-red-on-self-small-body": {
+			foreground: viraColorPalette["vira-red-100"],
+			background: viraColorPalette["vira-red-900"]
+		},
+		"vira-red-on-self-body": {
+			foreground: viraColorPalette["vira-red-100"],
+			background: viraColorPalette["vira-red-800"]
+		},
+		"vira-red-on-self-non-body": {
+			foreground: viraColorPalette["vira-red-200"],
+			background: viraColorPalette["vira-red-600"]
+		},
+		"vira-red-on-self-header": {
+			foreground: viraColorPalette["vira-red-200"],
+			background: viraColorPalette["vira-red-500"]
+		},
+		"vira-red-on-self-placeholder": { foreground: viraColorPalette["vira-red-200"] },
+		"vira-red-on-self-decoration": {
+			foreground: viraColorPalette["vira-red-200"],
+			background: viraColorPalette["vira-red-350"]
+		},
+		"vira-red-on-self-invisible": {
+			foreground: viraColorPalette["vira-red-200"],
+			background: viraColorPalette["vira-red-300"]
+		},
+		"vira-red-on-self-lowest-contrast": {
+			foreground: viraColorPalette["vira-red-100"],
+			background: viraColorPalette["vira-red-150"]
+		},
+		"vira-yellow-foreground-highest-contrast": { foreground: viraColorPalette["vira-yellow-50"] },
+		"vira-yellow-foreground-small-body": { foreground: viraColorPalette["vira-yellow-200"] },
+		"vira-yellow-foreground-body": { foreground: viraColorPalette["vira-yellow-350"] },
+		"vira-yellow-foreground-non-body": { foreground: viraColorPalette["vira-yellow-400"] },
+		"vira-yellow-foreground-header": { foreground: viraColorPalette["vira-yellow-500"] },
+		"vira-yellow-foreground-placeholder": { foreground: viraColorPalette["vira-yellow-600"] },
+		"vira-yellow-foreground-decoration": { foreground: viraColorPalette["vira-yellow-700"] },
+		"vira-yellow-foreground-invisible": { foreground: viraColorPalette["vira-yellow-800"] },
+		"vira-yellow-foreground-lowest-contrast": { foreground: viraColorPalette["vira-yellow-1000"] },
+		"vira-yellow-behind-bg-highest-contrast": { background: viraColorPalette["vira-yellow-50"] },
+		"vira-yellow-behind-bg-small-body": { background: viraColorPalette["vira-yellow-200"] },
+		"vira-yellow-behind-bg-body": { background: viraColorPalette["vira-yellow-350"] },
+		"vira-yellow-behind-bg-non-body": { background: viraColorPalette["vira-yellow-400"] },
+		"vira-yellow-behind-bg-header": { background: viraColorPalette["vira-yellow-550"] },
+		"vira-yellow-behind-bg-placeholder": { background: viraColorPalette["vira-yellow-600"] },
+		"vira-yellow-behind-bg-decoration": { background: viraColorPalette["vira-yellow-700"] },
+		"vira-yellow-behind-bg-invisible": { background: viraColorPalette["vira-yellow-800"] },
+		"vira-yellow-behind-bg-lowest-contrast": { background: viraColorPalette["vira-yellow-1000"] },
+		"vira-yellow-behind-fg-highest-contrast": { background: viraColorPalette["vira-yellow-1000"] },
+		"vira-yellow-behind-fg-small-body": { background: viraColorPalette["vira-yellow-1000"] },
+		"vira-yellow-behind-fg-body": { background: viraColorPalette["vira-yellow-750"] },
+		"vira-yellow-behind-fg-non-body": { background: viraColorPalette["vira-yellow-650"] },
+		"vira-yellow-behind-fg-header": { background: viraColorPalette["vira-yellow-550"] },
+		"vira-yellow-behind-fg-placeholder": { background: viraColorPalette["vira-yellow-450"] },
+		"vira-yellow-behind-fg-decoration": { background: viraColorPalette["vira-yellow-400"] },
+		"vira-yellow-behind-fg-invisible": { background: viraColorPalette["vira-yellow-100"] },
+		"vira-yellow-behind-fg-lowest-contrast": { background: viraColorPalette["vira-yellow-50"] },
+		"vira-yellow-on-self-highest-contrast": {
+			foreground: viraColorPalette["vira-yellow-50"],
+			background: viraColorPalette["vira-yellow-1000"]
+		},
+		"vira-yellow-on-self-small-body": {
+			foreground: viraColorPalette["vira-yellow-100"],
+			background: viraColorPalette["vira-yellow-900"]
+		},
+		"vira-yellow-on-self-body": {
+			foreground: viraColorPalette["vira-yellow-300"],
+			background: viraColorPalette["vira-yellow-800"]
+		},
+		"vira-yellow-on-self-non-body": {
+			foreground: viraColorPalette["vira-yellow-300"],
+			background: viraColorPalette["vira-yellow-700"]
+		},
+		"vira-yellow-on-self-header": {
+			foreground: viraColorPalette["vira-yellow-300"],
+			background: viraColorPalette["vira-yellow-600"]
+		},
+		"vira-yellow-on-self-placeholder": {
+			foreground: viraColorPalette["vira-yellow-300"],
+			background: viraColorPalette["vira-yellow-500"]
+		},
+		"vira-yellow-on-self-decoration": {
+			foreground: viraColorPalette["vira-yellow-300"],
+			background: viraColorPalette["vira-yellow-400"]
+		},
+		"vira-yellow-on-self-invisible": {
+			foreground: viraColorPalette["vira-yellow-300"],
+			background: viraColorPalette["vira-yellow-350"]
+		},
+		"vira-yellow-on-self-lowest-contrast": {
+			foreground: viraColorPalette["vira-yellow-250"],
+			background: viraColorPalette["vira-yellow-300"]
+		},
+		"vira-green-foreground-highest-contrast": { foreground: viraColorPalette["vira-green-50"] },
+		"vira-green-foreground-small-body": { foreground: viraColorPalette["vira-green-200"] },
+		"vira-green-foreground-body": { foreground: viraColorPalette["vira-green-350"] },
+		"vira-green-foreground-non-body": { foreground: viraColorPalette["vira-green-400"] },
+		"vira-green-foreground-placeholder": { foreground: viraColorPalette["vira-green-600"] },
+		"vira-green-foreground-decoration": { foreground: viraColorPalette["vira-green-700"] },
+		"vira-green-foreground-invisible": { foreground: viraColorPalette["vira-green-800"] },
+		"vira-green-foreground-lowest-contrast": { foreground: viraColorPalette["vira-green-1000"] },
+		"vira-green-behind-bg-highest-contrast": { background: viraColorPalette["vira-green-50"] },
+		"vira-green-behind-bg-small-body": { background: viraColorPalette["vira-green-200"] },
+		"vira-green-behind-bg-body": { background: viraColorPalette["vira-green-350"] },
+		"vira-green-behind-bg-non-body": { background: viraColorPalette["vira-green-450"] },
+		"vira-green-behind-bg-header": { background: viraColorPalette["vira-green-500"] },
+		"vira-green-behind-bg-placeholder": { background: viraColorPalette["vira-green-600"] },
+		"vira-green-behind-bg-decoration": { background: viraColorPalette["vira-green-700"] },
+		"vira-green-behind-bg-invisible": { background: viraColorPalette["vira-green-900"] },
+		"vira-green-behind-bg-lowest-contrast": { background: viraColorPalette["vira-green-1000"] },
+		"vira-green-behind-fg-highest-contrast": { background: viraColorPalette["vira-green-1000"] },
+		"vira-green-behind-fg-small-body": { background: viraColorPalette["vira-green-1000"] },
+		"vira-green-behind-fg-body": { background: viraColorPalette["vira-green-950"] },
+		"vira-green-behind-fg-non-body": { background: viraColorPalette["vira-green-750"] },
+		"vira-green-behind-fg-header": { background: viraColorPalette["vira-green-500"] },
+		"vira-green-behind-fg-placeholder": { background: viraColorPalette["vira-green-450"] },
+		"vira-green-behind-fg-decoration": { background: viraColorPalette["vira-green-400"] },
+		"vira-green-behind-fg-invisible": { background: viraColorPalette["vira-green-200"] },
+		"vira-green-behind-fg-lowest-contrast": { background: viraColorPalette["vira-green-50"] },
+		"vira-green-on-self-highest-contrast": {
+			foreground: viraColorPalette["vira-green-50"],
+			background: viraColorPalette["vira-green-1000"]
+		},
+		"vira-green-on-self-small-body": {
+			foreground: viraColorPalette["vira-green-100"],
+			background: viraColorPalette["vira-green-900"]
+		},
+		"vira-green-on-self-body": {
+			foreground: viraColorPalette["vira-green-250"],
+			background: viraColorPalette["vira-green-800"]
+		},
+		"vira-green-on-self-non-body": {
+			foreground: viraColorPalette["vira-green-250"],
+			background: viraColorPalette["vira-green-700"]
+		},
+		"vira-green-on-self-header": {
+			foreground: viraColorPalette["vira-green-250"],
+			background: viraColorPalette["vira-green-500"]
+		},
+		"vira-green-on-self-placeholder": {
+			foreground: viraColorPalette["vira-green-250"],
+			background: viraColorPalette["vira-green-450"]
+		},
+		"vira-green-on-self-decoration": {
+			foreground: viraColorPalette["vira-green-250"],
+			background: viraColorPalette["vira-green-400"]
+		},
+		"vira-green-on-self-invisible": {
+			foreground: viraColorPalette["vira-green-250"],
+			background: viraColorPalette["vira-green-300"]
+		},
+		"vira-green-on-self-lowest-contrast": {
+			foreground: viraColorPalette["vira-green-200"],
+			background: viraColorPalette["vira-green-250"]
+		},
+		"vira-teal-foreground-highest-contrast": { foreground: viraColorPalette["vira-teal-50"] },
+		"vira-teal-foreground-small-body": { foreground: viraColorPalette["vira-teal-200"] },
+		"vira-teal-foreground-body": { foreground: viraColorPalette["vira-teal-300"] },
+		"vira-teal-foreground-non-body": { foreground: viraColorPalette["vira-teal-400"] },
+		"vira-teal-foreground-placeholder": { foreground: viraColorPalette["vira-teal-600"] },
+		"vira-teal-foreground-decoration": { foreground: viraColorPalette["vira-teal-700"] },
+		"vira-teal-foreground-invisible": { foreground: viraColorPalette["vira-teal-900"] },
+		"vira-teal-foreground-lowest-contrast": { foreground: viraColorPalette["vira-teal-1000"] },
+		"vira-teal-behind-bg-highest-contrast": { background: viraColorPalette["vira-teal-50"] },
+		"vira-teal-behind-bg-small-body": { background: viraColorPalette["vira-teal-200"] },
+		"vira-teal-behind-bg-body": { background: viraColorPalette["vira-teal-300"] },
+		"vira-teal-behind-bg-non-body": { background: viraColorPalette["vira-teal-400"] },
+		"vira-teal-behind-bg-header": { background: viraColorPalette["vira-teal-500"] },
+		"vira-teal-behind-bg-placeholder": { background: viraColorPalette["vira-teal-600"] },
+		"vira-teal-behind-bg-decoration": { background: viraColorPalette["vira-teal-750"] },
+		"vira-teal-behind-bg-invisible": { background: viraColorPalette["vira-teal-900"] },
+		"vira-teal-behind-bg-lowest-contrast": { background: viraColorPalette["vira-teal-1000"] },
+		"vira-teal-behind-fg-highest-contrast": { background: viraColorPalette["vira-teal-1000"] },
+		"vira-teal-behind-fg-small-body": { background: viraColorPalette["vira-teal-1000"] },
+		"vira-teal-behind-fg-body": { background: viraColorPalette["vira-teal-950"] },
+		"vira-teal-behind-fg-non-body": { background: viraColorPalette["vira-teal-650"] },
+		"vira-teal-behind-fg-header": { background: viraColorPalette["vira-teal-500"] },
+		"vira-teal-behind-fg-placeholder": { background: viraColorPalette["vira-teal-450"] },
+		"vira-teal-behind-fg-decoration": { background: viraColorPalette["vira-teal-400"] },
+		"vira-teal-behind-fg-invisible": { background: viraColorPalette["vira-teal-200"] },
+		"vira-teal-behind-fg-lowest-contrast": { background: viraColorPalette["vira-teal-50"] },
+		"vira-teal-on-self-highest-contrast": {
+			foreground: viraColorPalette["vira-teal-50"],
+			background: viraColorPalette["vira-teal-1000"]
+		},
+		"vira-teal-on-self-small-body": {
+			foreground: viraColorPalette["vira-teal-200"],
+			background: viraColorPalette["vira-teal-1000"]
+		},
+		"vira-teal-on-self-body": {
+			foreground: viraColorPalette["vira-teal-250"],
+			background: viraColorPalette["vira-teal-800"]
+		},
+		"vira-teal-on-self-non-body": {
+			foreground: viraColorPalette["vira-teal-250"],
+			background: viraColorPalette["vira-teal-700"]
+		},
+		"vira-teal-on-self-header": {
+			foreground: viraColorPalette["vira-teal-250"],
+			background: viraColorPalette["vira-teal-600"]
+		},
+		"vira-teal-on-self-placeholder": { foreground: viraColorPalette["vira-teal-250"] },
+		"vira-teal-on-self-decoration": {
+			foreground: viraColorPalette["vira-teal-250"],
+			background: viraColorPalette["vira-teal-400"]
+		},
+		"vira-teal-on-self-invisible": {
+			foreground: viraColorPalette["vira-teal-250"],
+			background: viraColorPalette["vira-teal-300"]
+		},
+		"vira-teal-on-self-lowest-contrast": {
+			foreground: viraColorPalette["vira-teal-200"],
+			background: viraColorPalette["vira-teal-250"]
+		},
+		"vira-blue-foreground-highest-contrast": { foreground: viraColorPalette["vira-blue-50"] },
+		"vira-blue-foreground-small-body": { foreground: viraColorPalette["vira-blue-200"] },
+		"vira-blue-foreground-body": { foreground: viraColorPalette["vira-blue-300"] },
+		"vira-blue-foreground-non-body": { foreground: viraColorPalette["vira-blue-400"] },
+		"vira-blue-foreground-placeholder": { foreground: viraColorPalette["vira-blue-500"] },
+		"vira-blue-foreground-decoration": { foreground: viraColorPalette["vira-blue-700"] },
+		"vira-blue-foreground-invisible": { foreground: viraColorPalette["vira-blue-900"] },
+		"vira-blue-foreground-lowest-contrast": { foreground: viraColorPalette["vira-blue-1000"] },
+		"vira-blue-behind-bg-highest-contrast": { background: viraColorPalette["vira-blue-50"] },
+		"vira-blue-behind-bg-small-body": { background: viraColorPalette["vira-blue-200"] },
+		"vira-blue-behind-bg-body": { background: viraColorPalette["vira-blue-300"] },
+		"vira-blue-behind-bg-non-body": { background: viraColorPalette["vira-blue-400"] },
+		"vira-blue-behind-bg-placeholder": { background: viraColorPalette["vira-blue-500"] },
+		"vira-blue-behind-bg-decoration": { background: viraColorPalette["vira-blue-700"] },
+		"vira-blue-behind-bg-invisible": { background: viraColorPalette["vira-blue-900"] },
+		"vira-blue-behind-bg-lowest-contrast": { background: viraColorPalette["vira-blue-1000"] },
+		"vira-blue-behind-fg-highest-contrast": { background: viraColorPalette["vira-blue-1000"] },
+		"vira-blue-behind-fg-small-body": { background: viraColorPalette["vira-blue-1000"] },
+		"vira-blue-behind-fg-body": { background: viraColorPalette["vira-blue-900"] },
+		"vira-blue-behind-fg-non-body": { background: viraColorPalette["vira-blue-550"] },
+		"vira-blue-behind-fg-placeholder": { background: viraColorPalette["vira-blue-450"] },
+		"vira-blue-behind-fg-decoration": { background: viraColorPalette["vira-blue-350"] },
+		"vira-blue-behind-fg-invisible": { background: viraColorPalette["vira-blue-200"] },
+		"vira-blue-behind-fg-lowest-contrast": { background: viraColorPalette["vira-blue-50"] },
+		"vira-blue-on-self-highest-contrast": {
+			foreground: viraColorPalette["vira-blue-50"],
+			background: viraColorPalette["vira-blue-1000"]
+		},
+		"vira-blue-on-self-small-body": {
+			foreground: viraColorPalette["vira-blue-200"],
+			background: viraColorPalette["vira-blue-1000"]
+		},
+		"vira-blue-on-self-body": {
+			foreground: viraColorPalette["vira-blue-250"],
+			background: viraColorPalette["vira-blue-900"]
+		},
+		"vira-blue-on-self-non-body": {
+			foreground: viraColorPalette["vira-blue-250"],
+			background: viraColorPalette["vira-blue-700"]
+		},
+		"vira-blue-on-self-header": {
+			foreground: viraColorPalette["vira-blue-250"],
+			background: viraColorPalette["vira-blue-500"]
+		},
+		"vira-blue-on-self-placeholder": {
+			foreground: viraColorPalette["vira-blue-100"],
+			background: viraColorPalette["vira-blue-400"]
+		},
+		"vira-blue-on-self-decoration": {
+			foreground: viraColorPalette["vira-blue-100"],
+			background: viraColorPalette["vira-blue-300"]
+		},
+		"vira-blue-on-self-invisible": {
+			foreground: viraColorPalette["vira-blue-250"],
+			background: viraColorPalette["vira-blue-300"]
+		},
+		"vira-blue-on-self-lowest-contrast": {
+			foreground: viraColorPalette["vira-blue-200"],
+			background: viraColorPalette["vira-blue-250"]
+		},
+		"vira-brand-foreground-highest-contrast": { foreground: viraColorPalette["vira-brand-50"] },
+		"vira-brand-foreground-small-body": { foreground: viraColorPalette["vira-brand-200"] },
+		"vira-brand-foreground-body": { foreground: viraColorPalette["vira-brand-300"] },
+		"vira-brand-foreground-non-body": { foreground: viraColorPalette["vira-brand-400"] },
+		"vira-brand-foreground-placeholder": { foreground: viraColorPalette["vira-brand-500"] },
+		"vira-brand-foreground-decoration": { foreground: viraColorPalette["vira-brand-700"] },
+		"vira-brand-foreground-invisible": { foreground: viraColorPalette["vira-brand-900"] },
+		"vira-brand-foreground-lowest-contrast": { foreground: viraColorPalette["vira-brand-1000"] },
+		"vira-brand-behind-bg-highest-contrast": { background: viraColorPalette["vira-brand-50"] },
+		"vira-brand-behind-bg-small-body": { background: viraColorPalette["vira-brand-200"] },
+		"vira-brand-behind-bg-body": { background: viraColorPalette["vira-brand-300"] },
+		"vira-brand-behind-bg-non-body": { background: viraColorPalette["vira-brand-400"] },
+		"vira-brand-behind-bg-placeholder": { background: viraColorPalette["vira-brand-500"] },
+		"vira-brand-behind-bg-decoration": { background: viraColorPalette["vira-brand-700"] },
+		"vira-brand-behind-bg-invisible": { background: viraColorPalette["vira-brand-900"] },
+		"vira-brand-behind-bg-lowest-contrast": { background: viraColorPalette["vira-brand-1000"] },
+		"vira-brand-behind-fg-highest-contrast": { background: viraColorPalette["vira-brand-1000"] },
+		"vira-brand-behind-fg-small-body": { background: viraColorPalette["vira-brand-1000"] },
+		"vira-brand-behind-fg-body": { background: viraColorPalette["vira-brand-900"] },
+		"vira-brand-behind-fg-non-body": { background: viraColorPalette["vira-brand-550"] },
+		"vira-brand-behind-fg-placeholder": { background: viraColorPalette["vira-brand-450"] },
+		"vira-brand-behind-fg-decoration": { background: viraColorPalette["vira-brand-350"] },
+		"vira-brand-behind-fg-invisible": { background: viraColorPalette["vira-brand-200"] },
+		"vira-brand-behind-fg-lowest-contrast": { background: viraColorPalette["vira-brand-50"] },
+		"vira-brand-on-self-highest-contrast": {
+			foreground: viraColorPalette["vira-brand-50"],
+			background: viraColorPalette["vira-brand-1000"]
+		},
+		"vira-brand-on-self-small-body": {
+			foreground: viraColorPalette["vira-brand-200"],
+			background: viraColorPalette["vira-brand-1000"]
+		},
+		"vira-brand-on-self-body": {
+			foreground: viraColorPalette["vira-brand-250"],
+			background: viraColorPalette["vira-brand-900"]
+		},
+		"vira-brand-on-self-non-body": {
+			foreground: viraColorPalette["vira-brand-250"],
+			background: viraColorPalette["vira-brand-700"]
+		},
+		"vira-brand-on-self-header": {
+			foreground: viraColorPalette["vira-brand-250"],
+			background: viraColorPalette["vira-brand-500"]
+		},
+		"vira-brand-on-self-placeholder": {
+			foreground: viraColorPalette["vira-brand-100"],
+			background: viraColorPalette["vira-brand-400"]
+		},
+		"vira-brand-on-self-decoration": {
+			foreground: viraColorPalette["vira-brand-100"],
+			background: viraColorPalette["vira-brand-300"]
+		},
+		"vira-brand-on-self-invisible": {
+			foreground: viraColorPalette["vira-brand-250"],
+			background: viraColorPalette["vira-brand-300"]
+		},
+		"vira-brand-on-self-lowest-contrast": {
+			foreground: viraColorPalette["vira-brand-200"],
+			background: viraColorPalette["vira-brand-250"]
+		},
+		"vira-purple-foreground-highest-contrast": { foreground: viraColorPalette["vira-purple-50"] },
+		"vira-purple-foreground-small-body": { foreground: viraColorPalette["vira-purple-100"] },
+		"vira-purple-foreground-body": { foreground: viraColorPalette["vira-purple-200"] },
+		"vira-purple-foreground-non-body": { foreground: viraColorPalette["vira-purple-250"] },
+		"vira-purple-foreground-placeholder": { foreground: viraColorPalette["vira-purple-400"] },
+		"vira-purple-foreground-decoration": { foreground: viraColorPalette["vira-purple-600"] },
+		"vira-purple-foreground-invisible": { foreground: viraColorPalette["vira-purple-800"] },
+		"vira-purple-foreground-lowest-contrast": { foreground: viraColorPalette["vira-purple-1000"] },
+		"vira-purple-behind-bg-highest-contrast": { background: viraColorPalette["vira-purple-50"] },
+		"vira-purple-behind-bg-small-body": { background: viraColorPalette["vira-purple-100"] },
+		"vira-purple-behind-bg-body": { background: viraColorPalette["vira-purple-200"] },
+		"vira-purple-behind-bg-non-body": { background: viraColorPalette["vira-purple-300"] },
+		"vira-purple-behind-bg-header": { background: viraColorPalette["vira-purple-350"] },
+		"vira-purple-behind-bg-placeholder": { background: viraColorPalette["vira-purple-400"] },
+		"vira-purple-behind-bg-decoration": { background: viraColorPalette["vira-purple-600"] },
+		"vira-purple-behind-bg-invisible": { background: viraColorPalette["vira-purple-800"] },
+		"vira-purple-behind-bg-lowest-contrast": { background: viraColorPalette["vira-purple-1000"] },
+		"vira-purple-behind-fg-highest-contrast": { background: viraColorPalette["vira-purple-1000"] },
+		"vira-purple-behind-fg-small-body": { background: viraColorPalette["vira-purple-1000"] },
+		"vira-purple-behind-fg-body": { background: viraColorPalette["vira-purple-650"] },
+		"vira-purple-behind-fg-non-body": { background: viraColorPalette["vira-purple-600"] },
+		"vira-purple-behind-fg-header": { background: viraColorPalette["vira-purple-400"] },
+		"vira-purple-behind-fg-placeholder": { background: viraColorPalette["vira-purple-300"] },
+		"vira-purple-behind-fg-decoration": { background: viraColorPalette["vira-purple-250"] },
+		"vira-purple-behind-fg-invisible": { background: viraColorPalette["vira-purple-100"] },
+		"vira-purple-behind-fg-lowest-contrast": { background: viraColorPalette["vira-purple-50"] },
+		"vira-purple-on-self-highest-contrast": {
+			foreground: viraColorPalette["vira-purple-50"],
+			background: viraColorPalette["vira-purple-1000"]
+		},
+		"vira-purple-on-self-small-body": {
+			foreground: viraColorPalette["vira-purple-100"],
+			background: viraColorPalette["vira-purple-900"]
+		},
+		"vira-purple-on-self-body": {
+			foreground: viraColorPalette["vira-purple-100"],
+			background: viraColorPalette["vira-purple-800"]
+		},
+		"vira-purple-on-self-non-body": {
+			foreground: viraColorPalette["vira-purple-100"],
+			background: viraColorPalette["vira-purple-500"]
+		},
+		"vira-purple-on-self-header": {
+			foreground: viraColorPalette["vira-purple-200"],
+			background: viraColorPalette["vira-purple-500"]
+		},
+		"vira-purple-on-self-placeholder": { foreground: viraColorPalette["vira-purple-200"] },
+		"vira-purple-on-self-decoration": {
+			foreground: viraColorPalette["vira-purple-200"],
+			background: viraColorPalette["vira-purple-300"]
+		},
+		"vira-purple-on-self-invisible": {
+			foreground: viraColorPalette["vira-purple-200"],
+			background: viraColorPalette["vira-purple-250"]
+		},
+		"vira-purple-on-self-lowest-contrast": {
+			foreground: viraColorPalette["vira-purple-100"],
+			background: viraColorPalette["vira-purple-150"]
+		},
+		"vira-pink-foreground-highest-contrast": { foreground: viraColorPalette["vira-pink-50"] },
+		"vira-pink-foreground-small-body": { foreground: viraColorPalette["vira-pink-200"] },
+		"vira-pink-foreground-body": { foreground: viraColorPalette["vira-pink-300"] },
+		"vira-pink-foreground-non-body": { foreground: viraColorPalette["vira-pink-400"] },
+		"vira-pink-foreground-placeholder": { foreground: viraColorPalette["vira-pink-600"] },
+		"vira-pink-foreground-decoration": { foreground: viraColorPalette["vira-pink-700"] },
+		"vira-pink-foreground-invisible": { foreground: viraColorPalette["vira-pink-900"] },
+		"vira-pink-foreground-lowest-contrast": { foreground: viraColorPalette["vira-pink-1000"] },
+		"vira-pink-behind-bg-highest-contrast": { background: viraColorPalette["vira-pink-50"] },
+		"vira-pink-behind-bg-small-body": { background: viraColorPalette["vira-pink-100"] },
+		"vira-pink-behind-bg-body": { background: viraColorPalette["vira-pink-300"] },
+		"vira-pink-behind-bg-non-body": { background: viraColorPalette["vira-pink-400"] },
+		"vira-pink-behind-bg-placeholder": { background: viraColorPalette["vira-pink-600"] },
+		"vira-pink-behind-bg-decoration": { background: viraColorPalette["vira-pink-750"] },
+		"vira-pink-behind-bg-invisible": { background: viraColorPalette["vira-pink-900"] },
+		"vira-pink-behind-bg-lowest-contrast": { background: viraColorPalette["vira-pink-1000"] },
+		"vira-pink-behind-fg-highest-contrast": { background: viraColorPalette["vira-pink-1000"] },
+		"vira-pink-behind-fg-small-body": { background: viraColorPalette["vira-pink-1000"] },
+		"vira-pink-behind-fg-body": { background: viraColorPalette["vira-pink-800"] },
+		"vira-pink-behind-fg-non-body": { background: viraColorPalette["vira-pink-600"] },
+		"vira-pink-behind-fg-placeholder": { background: viraColorPalette["vira-pink-450"] },
+		"vira-pink-behind-fg-decoration": { background: viraColorPalette["vira-pink-300"] },
+		"vira-pink-behind-fg-invisible": { background: viraColorPalette["vira-pink-100"] },
+		"vira-pink-behind-fg-lowest-contrast": { background: viraColorPalette["vira-pink-50"] },
+		"vira-pink-on-self-highest-contrast": {
+			foreground: viraColorPalette["vira-pink-50"],
+			background: viraColorPalette["vira-pink-1000"]
+		},
+		"vira-pink-on-self-small-body": {
+			foreground: viraColorPalette["vira-pink-200"],
+			background: viraColorPalette["vira-pink-1000"]
+		},
+		"vira-pink-on-self-body": {
+			foreground: viraColorPalette["vira-pink-250"],
+			background: viraColorPalette["vira-pink-900"]
+		},
+		"vira-pink-on-self-non-body": {
+			foreground: viraColorPalette["vira-pink-250"],
+			background: viraColorPalette["vira-pink-800"]
+		},
+		"vira-pink-on-self-header": {
+			foreground: viraColorPalette["vira-pink-250"],
+			background: viraColorPalette["vira-pink-500"]
+		},
+		"vira-pink-on-self-placeholder": {
+			foreground: viraColorPalette["vira-pink-250"],
+			background: viraColorPalette["vira-pink-450"]
+		},
+		"vira-pink-on-self-decoration": {
+			foreground: viraColorPalette["vira-pink-250"],
+			background: viraColorPalette["vira-pink-400"]
+		},
+		"vira-pink-on-self-invisible": {
+			foreground: viraColorPalette["vira-pink-250"],
+			background: viraColorPalette["vira-pink-300"]
+		},
+		"vira-pink-on-self-lowest-contrast": {
+			foreground: viraColorPalette["vira-pink-200"],
+			background: viraColorPalette["vira-pink-250"]
+		},
+		"vira-grey-foreground-highest-contrast": { foreground: viraColorPalette["vira-grey-50"] },
+		"vira-grey-foreground-small-body": { foreground: viraColorPalette["vira-grey-100"] },
+		"vira-grey-foreground-body": { foreground: viraColorPalette["vira-grey-300"] },
+		"vira-grey-foreground-non-body": { foreground: viraColorPalette["vira-grey-350"] },
+		"vira-grey-foreground-header": { foreground: viraColorPalette["vira-grey-400"] },
+		"vira-grey-foreground-placeholder": { foreground: viraColorPalette["vira-grey-450"] },
+		"vira-grey-foreground-decoration": { foreground: viraColorPalette["vira-grey-550"] },
+		"vira-grey-foreground-invisible": { foreground: viraColorPalette["vira-grey-600"] },
+		"vira-grey-foreground-lowest-contrast": { foreground: viraColorPalette["vira-grey-1000"] },
+		"vira-grey-behind-bg-highest-contrast": { background: viraColorPalette["vira-grey-50"] },
+		"vira-grey-behind-bg-small-body": { background: viraColorPalette["vira-grey-100"] },
+		"vira-grey-behind-bg-body": { background: viraColorPalette["vira-grey-300"] },
+		"vira-grey-behind-bg-non-body": { background: viraColorPalette["vira-grey-350"] },
+		"vira-grey-behind-bg-header": { background: viraColorPalette["vira-grey-400"] },
+		"vira-grey-behind-bg-placeholder": { background: viraColorPalette["vira-grey-450"] },
+		"vira-grey-behind-bg-decoration": { background: viraColorPalette["vira-grey-550"] },
+		"vira-grey-behind-bg-invisible": { background: viraColorPalette["vira-grey-600"] },
+		"vira-grey-behind-bg-lowest-contrast": { background: viraColorPalette["vira-grey-1000"] },
+		"vira-grey-behind-fg-highest-contrast": { background: viraColorPalette["vira-grey-1000"] },
+		"vira-grey-behind-fg-small-body": { background: viraColorPalette["vira-grey-1000"] },
+		"vira-grey-behind-fg-body": { background: viraColorPalette["vira-grey-550"] },
+		"vira-grey-behind-fg-non-body": { background: viraColorPalette["vira-grey-500"] },
+		"vira-grey-behind-fg-header": { background: viraColorPalette["vira-grey-450"] },
+		"vira-grey-behind-fg-placeholder": { background: viraColorPalette["vira-grey-400"] },
+		"vira-grey-behind-fg-decoration": { background: viraColorPalette["vira-grey-350"] },
+		"vira-grey-behind-fg-invisible": { background: viraColorPalette["vira-grey-100"] },
+		"vira-grey-behind-fg-lowest-contrast": { background: viraColorPalette["vira-grey-50"] },
+		"vira-grey-on-self-highest-contrast": {
+			foreground: viraColorPalette["vira-grey-50"],
+			background: viraColorPalette["vira-grey-1000"]
+		},
+		"vira-grey-on-self-small-body": {
+			foreground: viraColorPalette["vira-grey-100"],
+			background: viraColorPalette["vira-grey-750"]
+		},
+		"vira-grey-on-self-body": {
+			foreground: viraColorPalette["vira-grey-200"],
+			background: viraColorPalette["vira-grey-600"]
+		},
+		"vira-grey-on-self-non-body": {
+			foreground: viraColorPalette["vira-grey-200"],
+			background: viraColorPalette["vira-grey-500"]
+		},
+		"vira-grey-on-self-header": {
+			foreground: viraColorPalette["vira-grey-200"],
+			background: viraColorPalette["vira-grey-450"]
+		},
+		"vira-grey-on-self-placeholder": {
+			foreground: viraColorPalette["vira-grey-150"],
+			background: viraColorPalette["vira-grey-400"]
+		},
+		"vira-grey-on-self-decoration": {
+			foreground: viraColorPalette["vira-grey-200"],
+			background: viraColorPalette["vira-grey-400"]
+		},
+		"vira-grey-on-self-invisible": {
+			foreground: viraColorPalette["vira-grey-200"],
+			background: viraColorPalette["vira-grey-300"]
+		},
+		"vira-grey-on-self-lowest-contrast": {
+			foreground: viraColorPalette["vira-grey-200"],
+			background: viraColorPalette["vira-grey-250"]
+		},
+		"vira-tan-foreground-highest-contrast": { foreground: viraColorPalette["vira-tan-50"] },
+		"vira-tan-foreground-small-body": { foreground: viraColorPalette["vira-tan-200"] },
+		"vira-tan-foreground-body": { foreground: viraColorPalette["vira-tan-300"] },
+		"vira-tan-foreground-non-body": { foreground: viraColorPalette["vira-tan-400"] },
+		"vira-tan-foreground-placeholder": { foreground: viraColorPalette["vira-tan-500"] },
+		"vira-tan-foreground-decoration": { foreground: viraColorPalette["vira-tan-700"] },
+		"vira-tan-foreground-invisible": { foreground: viraColorPalette["vira-tan-800"] },
+		"vira-tan-foreground-lowest-contrast": { foreground: viraColorPalette["vira-tan-1000"] },
+		"vira-tan-behind-bg-highest-contrast": { background: viraColorPalette["vira-tan-50"] },
+		"vira-tan-behind-bg-small-body": { background: viraColorPalette["vira-tan-200"] },
+		"vira-tan-behind-bg-body": { background: viraColorPalette["vira-tan-300"] },
+		"vira-tan-behind-bg-non-body": { background: viraColorPalette["vira-tan-400"] },
+		"vira-tan-behind-bg-placeholder": { background: viraColorPalette["vira-tan-600"] },
+		"vira-tan-behind-bg-decoration": { background: viraColorPalette["vira-tan-700"] },
+		"vira-tan-behind-bg-invisible": { background: viraColorPalette["vira-tan-800"] },
+		"vira-tan-behind-bg-lowest-contrast": { background: viraColorPalette["vira-tan-1000"] },
+		"vira-tan-behind-fg-highest-contrast": { background: viraColorPalette["vira-tan-1000"] },
+		"vira-tan-behind-fg-small-body": { background: viraColorPalette["vira-tan-1000"] },
+		"vira-tan-behind-fg-body": { background: viraColorPalette["vira-tan-750"] },
+		"vira-tan-behind-fg-non-body": { background: viraColorPalette["vira-tan-600"] },
+		"vira-tan-behind-fg-placeholder": { background: viraColorPalette["vira-tan-450"] },
+		"vira-tan-behind-fg-decoration": { background: viraColorPalette["vira-tan-350"] },
+		"vira-tan-behind-fg-invisible": { background: viraColorPalette["vira-tan-100"] },
+		"vira-tan-behind-fg-lowest-contrast": { background: viraColorPalette["vira-tan-50"] },
+		"vira-tan-on-self-highest-contrast": {
+			foreground: viraColorPalette["vira-tan-50"],
+			background: viraColorPalette["vira-tan-1000"]
+		},
+		"vira-tan-on-self-small-body": {
+			foreground: viraColorPalette["vira-tan-200"],
+			background: viraColorPalette["vira-tan-1000"]
+		},
+		"vira-tan-on-self-body": {
+			foreground: viraColorPalette["vira-tan-250"],
+			background: viraColorPalette["vira-tan-800"]
+		},
+		"vira-tan-on-self-non-body": {
+			foreground: viraColorPalette["vira-tan-250"],
+			background: viraColorPalette["vira-tan-700"]
+		},
+		"vira-tan-on-self-header": {
+			foreground: viraColorPalette["vira-tan-250"],
+			background: viraColorPalette["vira-tan-500"]
+		},
+		"vira-tan-on-self-placeholder": {
+			foreground: viraColorPalette["vira-tan-250"],
+			background: viraColorPalette["vira-tan-450"]
+		},
+		"vira-tan-on-self-decoration": {
+			foreground: viraColorPalette["vira-tan-250"],
+			background: viraColorPalette["vira-tan-400"]
+		},
+		"vira-tan-on-self-invisible": {
+			foreground: viraColorPalette["vira-tan-250"],
+			background: viraColorPalette["vira-tan-300"]
+		},
+		"vira-tan-on-self-lowest-contrast": {
+			foreground: viraColorPalette["vira-tan-200"],
+			background: viraColorPalette["vira-tan-250"]
+		},
+		"vira-disabled": {
+			foreground: viraColorPalette["vira-grey-500"],
+			background: viraColorPalette["vira-grey-700"]
+		},
+		"vira-red-behind-fg-header": { background: viraColorPalette["vira-red-450"] },
+		"vira-blue-behind-fg-header": { background: viraColorPalette["vira-blue-500"] },
+		"vira-brand-behind-fg-header": { background: viraColorPalette["vira-brand-500"] },
+		"vira-pink-behind-fg-header": { background: viraColorPalette["vira-pink-500"] },
+		"vira-tan-behind-fg-header": { background: viraColorPalette["vira-tan-500"] }
+	}
+});
+// ../vira/src/styles/form-styles.ts
+var defaultViraFormRadius = "6px";
+/**
+* CSS vars for vira form elements.
+*
+* @category CSS Vars
+* @category Styles
+*/
+var viraFormCssVars = defineCssVars({
+	"vira-form-border-color": viraTheme.colors["vira-grey-foreground-decoration"].foreground.value,
+	"vira-form-placeholder-color": viraTheme.colors["vira-grey-foreground-placeholder"].foreground.value,
+	"vira-form-background-color": viraTheme.colors[themeDefaultKey].background.value,
+	"vira-form-foreground-color": viraTheme.colors[themeDefaultKey].foreground.value,
+	"vira-form-modal-backdrop-color": "rgba(0, 0, 0, 0.35)",
+	"vira-form-secondary-body-foreground": viraTheme.colors["vira-grey-foreground-header"].foreground.value,
+	"vira-form-text-selection-color": viraTheme.colors["vira-brand-behind-bg-decoration"].background.value,
+	"vira-form-selection-hover-color": viraTheme.colors["vira-brand-behind-bg-invisible"].background.value,
+	"vira-form-selection-active-color": viraTheme.colors["vira-brand-behind-bg-decoration"].background.value,
+	"vira-form-error-color": viraTheme.colors["vira-red-behind-bg-non-body"].background.value,
+	"vira-form-error-hover-color": viraTheme.colors["vira-red-behind-bg-header"].background.value,
+	"vira-form-error-active-color": viraTheme.colors["vira-red-behind-bg-body"].background.value,
+	"vira-form-warning-color": viraTheme.colors["vira-yellow-behind-bg-non-body"].background.value,
+	"vira-form-warning-hover-color": viraTheme.colors["vira-yellow-behind-bg-header"].background.value,
+	"vira-form-warning-active-color": viraTheme.colors["vira-yellow-behind-bg-body"].background.value,
+	"vira-form-positive-color": viraTheme.colors["vira-green-behind-bg-non-body"].background.value,
+	"vira-form-positive-hover-color": viraTheme.colors["vira-green-behind-bg-header"].background.value,
+	"vira-form-positive-active-color": viraTheme.colors["vira-green-behind-bg-body"].background.value,
+	"vira-form-success-color": viraTheme.colors["vira-green-behind-bg-non-body"].background.value,
+	"vira-form-label-font-weight": viraFontCssVars["vira-font-weight-bold"].value,
+	"vira-form-small-text-size": "12px",
+	"vira-form-medium-text-size": "14px",
+	"vira-form-large-text-size": "16px",
+	"vira-form-mobile-text-size": "16px",
+	"vira-form-radius": defaultViraFormRadius,
+	"vira-form-wrapper-radius": "12px",
+	"vira-form-focus-outline-color": viraTheme.colors["vira-brand-foreground-header"].foreground.value,
+	"vira-form-focus-outline-border-radius": css`calc(var(--vira-form-radius, ${r$1(defaultViraFormRadius)}) + 2px)`,
+	"vira-form-plain-color": viraColorPalette["vira-grey-100"].value,
+	"vira-form-plain-hover-color": viraTheme.colors["vira-grey-foreground-invisible"].foreground.value,
+	"vira-form-plain-active-color": viraTheme.colors["vira-grey-foreground-decoration"].foreground.value,
+	"vira-form-accent-primary-color": viraTheme.colors["vira-brand-behind-bg-non-body"].background.value,
+	"vira-form-accent-primary-hover-color": viraTheme.colors["vira-brand-behind-bg-header"].background.value,
+	"vira-form-accent-primary-active-color": viraTheme.colors["vira-brand-behind-bg-body"].background.value,
+	"vira-form-danger-color": viraTheme.colors["vira-red-behind-bg-non-body"].background.value,
+	"vira-form-danger-hover-color": viraTheme.colors["vira-red-behind-bg-header"].background.value,
+	"vira-form-danger-active-color": viraTheme.colors["vira-red-behind-bg-body"].background.value,
+	"vira-form-filled-background-color": viraTheme.colors["vira-grey-foreground-invisible"].foreground.value,
+	"vira-form-filled-active-background-color": viraTheme.colors["vira-grey-foreground-decoration"].foreground.value
+});
+// ../vira/src/util/anchored-popover.ts
+/**
+* The class that `PopoverManager` toggles on a popover to make the browser re-run its
+* `position-try-fallbacks` from the first entry.
+*
+* @category Internal
+*/
+var anchoredPopoverRetryClass = "retry-position";
+function createFallbackEntry({ name, flipBlock, flipInline }) {
+	return [
+		`--${name}`,
+		...flipBlock ? ["flip-block"] : [],
+		...flipInline ? ["flip-inline"] : []
+	].join(" ");
+}
+/**
+* Creates the shared styles for a `popover` element that is positioned with CSS anchor positioning
+* and opened through `PopoverManager`. Put the popover's default position (such as `position-area`)
+* in a rule _after_ these styles. `fallbacks` are tried in order whenever the default position
+* overflows the viewport.
+*
+* @category Popover
+*/
+function createAnchoredPopoverStyles({ selector, hostClass, fallbacks }) {
+	const fallbackEntries = fallbacks.map((fallback) => createFallbackEntry(fallback));
+	const retryClass = r$1(anchoredPopoverRetryClass);
+	const hostClassSelector = hostClass ? `.${String(hostClass)}` : "";
+	const popoverSelector = r$1(selector || ":host");
+	const fallbacksSelector = selector ? popoverSelector : r$1(hostClass ? `:host(${hostClassSelector})` : ":host");
+	return css`
+        /*
+            Anchored through showPopover({source}).
+        */
+        ${popoverSelector} {
+            /*
+                position-anchor is set explicitly because its initial value differs between browsers.
+            */
+            position-anchor: auto;
+            /* Override the browser's default popover styles. */
+            position: fixed;
+            inset: auto;
+            margin: 0;
+            padding: 0;
+            border: none;
+            height: auto;
+            overflow: visible;
+            background: none;
+            color: inherit;
+        }
+
+        ${fallbacksSelector} {
+            position-try-fallbacks: ${r$1(fallbackEntries.join(", ") || "none")};
+        }
+
+        /*
+            Browsers keep using the last position-try-fallbacks entry that fit until it no longer
+            fits, even when an earlier entry fits again, so without this the popover would not return
+            to its default position after a resize or scroll. Changing the computed
+            position-try-fallbacks value is what makes browsers start over from the first entry, so
+            this repeats an entry, which does not change the result.
+        */
+        ${selector ? css`
+                  ${r$1(selector)}.${retryClass}
+              ` : r$1(`:host(${hostClassSelector}.${anchoredPopoverRetryClass})`)} {
+            position-try-fallbacks: ${r$1([...fallbackEntries, ...fallbackEntries.slice(-1)].join(", ") || "none")};
+        }
+
+        ${r$1(fallbacks.map(({ name, styles }) => {
+		return `@position-try --${name} {${styles.cssText}}`;
+	}).join("\n"))}
+    `;
+}
+// ../vira/src/util/define-vira-element.ts
+/**
+* Required prefix for all vira elements.
+*
+* @category Internal
+*/
+var ViraTagNamePrefix = "vira-";
+/**
+* Define a vira element with custom requirements (like the `vira-` element tag prefix).
+*
+* @category Internal
+*/
+var defineViraElement = wrapDefineElement({ assertInputs(inputs) {
+	if (!inputs.tagName.startsWith("vira-")) throw new Error(`Tag name should start with '${ViraTagNamePrefix}' but got '${inputs.tagName}'`);
+} });
+// ../vira/src/elements/popover/vira-tooltip.element.ts
+/**
+* Centered with insets instead of `justify-self: anchor-center`, because browsers shift a centered
+* `position-area` box back onto the screen rather than moving on to the next
+* `position-try-fallbacks` entry. These insets leave a space that is centered on the anchor and as
+* wide as possible, and `unsafe` stops the browser from shifting the tooltip, so a tooltip wider
+* than that space overflows it and moves on to an aligned fallback. Each `anchor(center)` is
+* measured from the side its inset is on, so the same formula works for `left` and `right`.
+*
+* The vertical position still comes from `position-area` rather than `bottom: anchor(top)`: Safari
+* 27 can resolve that `anchor()` to a spot well below the anchor while `position-try-fallbacks` is
+* set, leaving the tooltip far from its anchor.
+*/
+var centeredStyles = css`
+    position-area: block-start span-all;
+    top: auto;
+    bottom: auto;
+    left: max(0px, 2 * anchor(center) - 100%);
+    right: max(0px, 2 * anchor(center) - 100%);
+    align-self: normal;
+    justify-self: unsafe center;
+`;
+/** `unsafe` for the same reason as {@link centeredStyles}. */
+var leftAlignedStyles = css`
+    position-area: block-start span-inline-end;
+    inset: auto;
+    align-self: normal;
+    justify-self: unsafe start;
+`;
+/** `unsafe` for the same reason as {@link centeredStyles}. */
+var rightAlignedStyles = css`
+    position-area: block-start span-inline-start;
+    inset: auto;
+    align-self: normal;
+    justify-self: unsafe end;
+`;
+/**
+* Centered but shifted to stay on the screen. For a tooltip that fits on neither side of the
+* anchor.
+*/
+var shiftedStyles = css`
+    position-area: block-start span-all;
+    inset: auto;
+    align-self: normal;
+    justify-self: anchor-center;
+`;
+/** {@link centeredStyles} rotated to put the tooltip right of the anchor, centered vertically. */
+var horizontalCenteredStyles = css`
+    position-area: right span-all;
+    left: auto;
+    right: auto;
+    top: max(0px, 2 * anchor(center) - 100%);
+    bottom: max(0px, 2 * anchor(center) - 100%);
+    justify-self: normal;
+    align-self: unsafe center;
+`;
+/** `unsafe` for the same reason as {@link centeredStyles}. */
+var horizontalTopAlignedStyles = css`
+    position-area: right span-bottom;
+    inset: auto;
+    justify-self: normal;
+    align-self: unsafe start;
+`;
+/** `unsafe` for the same reason as {@link centeredStyles}. */
+var horizontalBottomAlignedStyles = css`
+    position-area: right span-top;
+    inset: auto;
+    justify-self: normal;
+    align-self: unsafe end;
+`;
+/** {@link shiftedStyles} rotated to put the tooltip right of the anchor. */
+var horizontalShiftedStyles = css`
+    position-area: right span-all;
+    inset: auto;
+    justify-self: normal;
+    align-self: anchor-center;
+`;
+/**
+* The popover rendered by the `tooltip` directive. The element itself is the popover, centered
+* above `anchor` when there's room. Its children are the tooltip contents.
+*
+* @category Popover
+* @category Elements
+*/
+var ViraTooltip = defineViraElement()({
+	tagName: "vira-tooltip",
+	hostClasses: {
+		"vira-tooltip-allow-mouse-interaction"({ inputs }) {
+			return !!inputs.allowMouseInteraction;
+		},
+		"vira-tooltip-horizontal"({ inputs }) {
+			return !!inputs.horizontal;
+		}
+	},
+	/**
+	* The tooltip is inserted beside its anchor, so it would otherwise inherit text styles from
+	* wherever that anchor sits (such as `white-space: pre` inside a code editor).
+	*/
+	cssVars: {
+		"vira-tooltip-font-family": "ui-sans-serif, system-ui, sans-serif",
+		"vira-tooltip-font-size": viraFormCssVars["vira-form-small-text-size"].value,
+		"vira-tooltip-foreground-color": viraTheme.colors["vira-grey-behind-bg-highest-contrast"].foreground.value,
+		"vira-tooltip-background-color": viraTheme.colors["vira-grey-behind-bg-highest-contrast"].background.value
+	},
+	styles({ hostClasses, cssVars }) {
+		return css`
+            ${createAnchoredPopoverStyles({ fallbacks: [
+			{
+				name: "vira-tooltip-above-left-aligned",
+				styles: leftAlignedStyles
+			},
+			{
+				name: "vira-tooltip-above-right-aligned",
+				styles: rightAlignedStyles
+			},
+			{
+				name: "vira-tooltip-below-centered",
+				styles: centeredStyles,
+				flipBlock: true
+			},
+			{
+				name: "vira-tooltip-below-left-aligned",
+				styles: leftAlignedStyles,
+				flipBlock: true
+			},
+			{
+				name: "vira-tooltip-below-right-aligned",
+				styles: rightAlignedStyles,
+				flipBlock: true
+			},
+			{
+				name: "vira-tooltip-above-shifted",
+				styles: shiftedStyles
+			},
+			{
+				name: "vira-tooltip-below-shifted",
+				styles: shiftedStyles,
+				flipBlock: true
+			}
+		] })}
+
+            ${createAnchoredPopoverStyles({
+			hostClass: hostClasses["vira-tooltip-horizontal"].name,
+			fallbacks: [
+				{
+					name: "vira-tooltip-right-top-aligned",
+					styles: horizontalTopAlignedStyles
+				},
+				{
+					name: "vira-tooltip-right-bottom-aligned",
+					styles: horizontalBottomAlignedStyles
+				},
+				{
+					name: "vira-tooltip-left-centered",
+					styles: horizontalCenteredStyles,
+					flipInline: true
+				},
+				{
+					name: "vira-tooltip-left-top-aligned",
+					styles: horizontalTopAlignedStyles,
+					flipInline: true
+				},
+				{
+					name: "vira-tooltip-left-bottom-aligned",
+					styles: horizontalBottomAlignedStyles,
+					flipInline: true
+				},
+				{
+					name: "vira-tooltip-right-shifted",
+					styles: horizontalShiftedStyles
+				},
+				{
+					name: "vira-tooltip-left-shifted",
+					styles: horizontalShiftedStyles,
+					flipInline: true
+				}
+			]
+		})}
+
+            :host {
+                anchor-name: --vira-tooltip;
+                color: ${cssVars["vira-tooltip-foreground-color"].value};
+                background-color: ${cssVars["vira-tooltip-background-color"].value};
+                ${centeredStyles}
+                margin-bottom: 7px;
+                padding: 4px 8px;
+                border-radius: 6px;
+                box-sizing: border-box;
+                width: max-content;
+                /*
+                Not 100%, which is the width of the current position-area. A tooltip limited to that
+                width shrinks to fit it rather than overflowing onto the next fallback.
+            */
+                max-width: min(300px, 100vw);
+                font-family: ${cssVars["vira-tooltip-font-family"].value};
+                font-size: ${cssVars["vira-tooltip-font-size"].value};
+                white-space: normal;
+                overflow-wrap: break-word;
+                pointer-events: none;
+            }
+
+            ${hostClasses["vira-tooltip-horizontal"].selector} {
+                ${horizontalCenteredStyles}
+                margin-bottom: 0;
+                margin-left: 7px;
+            }
+
+            ${hostClasses["vira-tooltip-allow-mouse-interaction"].selector} {
+                pointer-events: auto;
+                user-select: text;
+            }
+
+            /*
+            Separate popovers rather than children or pseudo-elements of the tooltip, because those can't
+            use anchor() to reach the anchor element from inside the tooltip's top-layer box.
+        */
+            .caret {
+                /*
+                position-anchor is set explicitly because its initial value differs between browsers.
+            */
+                position-anchor: auto;
+                position: fixed;
+                inset: auto;
+                margin: 0;
+                padding: 0;
+                border: none;
+                height: auto;
+                width: auto;
+                background-color: ${cssVars["vira-tooltip-background-color"].value};
+                pointer-events: none;
+            }
+
+            /*
+            Each caret spans the gap between the tooltip and the anchor on its own side, so the caret
+            on each side without the tooltip gets a negative size, which renders as nothing. This
+            follows the tooltip's position-try-fallbacks choice without knowing which one won.
+        */
+            .caret-down {
+                width: 10px;
+                left: calc(anchor(center) - 5px);
+                top: anchor(--vira-tooltip bottom);
+                bottom: calc(anchor(top) + 2px);
+                clip-path: polygon(0 0, 100% 0, 50% 100%);
+            }
+
+            .caret-up {
+                width: 10px;
+                left: calc(anchor(center) - 5px);
+                bottom: anchor(--vira-tooltip top);
+                top: calc(anchor(bottom) + 2px);
+                clip-path: polygon(50% 0, 100% 100%, 0 100%);
+            }
+
+            .caret-left {
+                height: 10px;
+                top: calc(anchor(center) - 5px);
+                right: anchor(--vira-tooltip left);
+                left: calc(anchor(right) + 2px);
+                clip-path: polygon(0 50%, 100% 0, 100% 100%);
+            }
+
+            .caret-right {
+                height: 10px;
+                top: calc(anchor(center) - 5px);
+                left: anchor(--vira-tooltip right);
+                right: calc(anchor(left) + 2px);
+                clip-path: polygon(0 0, 100% 50%, 0 100%);
+            }
+        `;
+	},
+	init({ host }) {
+		/** The carets must open after the tooltip so they can anchor to it. */
+		listenTo(host, "toggle", () => {
+			if (!host.matches(":popover-open")) return;
+			host.shadowRoot.querySelectorAll(".caret").forEach((caret) => {
+				if (caret instanceof HTMLElement && !caret.matches(":popover-open")) caret.showPopover({ source: host.instanceInputs.anchor });
+			});
+		});
+	},
+	render() {
+		return html`
+            <slot></slot>
+            <div class="caret caret-down" popover="manual"></div>
+            <div class="caret caret-up" popover="manual"></div>
+            <div class="caret caret-left" popover="manual"></div>
+            <div class="caret caret-right" popover="manual"></div>
+        `;
+	}
+});
+// ../../node_modules/@augment-vir/web/dist/augments/animation-frame.js
+/**
+* Wait for an animation frame's duration. Optionally, wait for multiple frames by providing a
+* `frameCount` input.
+*
+* @category Web
+* @category Package : @augment-vir/web
+* @package [`@augment-vir/web`](https://www.npmjs.com/package/@augment-vir/web)
+*/
+async function waitForAnimationFrame(frameCount = 1) {
+	const deferredPromise = new DeferredPromise();
+	function requestNextFrame() {
+		requestAnimationFrame(() => {
+			frameCount--;
+			if (frameCount) requestNextFrame();
+			else deferredPromise.resolve();
+		});
+	}
+	requestNextFrame();
+	return deferredPromise.promise;
+}
+// ../../node_modules/@augment-vir/web/dist/augments/elements/element-children.js
+/**
+* Gets all deeply nested elements contained within the given element in a tree. Shadow DOMs are
+* traversed.
+*
+* Note that `<slot>` elements are included, as well as their nested elements (even if a slot filler
+* is provided by the parent) and the slot filler itself (if provided).
+*
+* Optionally define a second "depth" input to control how far nestings should be pursued. Omit
+* depth or set it to `undefined` or `0` to allow full depth search.
+*
+* @category Web : Elements
+* @category Package : @augment-vir/web
+* @package [`@augment-vir/web`](https://www.npmjs.com/package/@augment-vir/web)
+*/
+function getNestedChildrenTree(startingElement, depth) {
+	return {
+		element: startingElement,
+		children: recursivelyGetNestedChildrenTree({
+			startingElement,
+			maxDepth: depth ?? 0,
+			currentDepth: 0
+		})
+	};
+}
+function recursivelyGetNestedChildrenTree({ startingElement, maxDepth, currentDepth }) {
+	return getDirectChildren(startingElement).map((child) => {
+		const nextDepth = currentDepth + 1;
+		return {
+			element: child,
+			children: maxDepth && nextDepth >= Math.abs(maxDepth) ? [] : recursivelyGetNestedChildrenTree({
+				startingElement: child,
+				maxDepth,
+				currentDepth: nextDepth
+			})
+		};
+	});
+}
+/**
+* Gets an element's direct children. Includes slotted elements, direct `<slot>` children
+* themselves, and all direct children of a shadow DOM. Default `<slot>` children are not included
+* (since they're not "direct" children as they are nested under `<slot>`).
+*
+* Note that that slotted elements and light dom elements will always be shown above shadow dom
+* elements. Besides that, the order of children is preserved.
+*
+* @category Web : Elements
+* @category Package : @augment-vir/web
+* @package [`@augment-vir/web`](https://www.npmjs.com/package/@augment-vir/web)
+*/
+function getDirectChildren(startingElement) {
+	return [...startingElement.children, ...startingElement.shadowRoot?.children ?? []];
+}
+// ../../node_modules/@augment-vir/web/dist/augments/elements/element-focus.js
+/**
+* Detects whether the given element is currently focused.
+*
+* @category Web : Elements
+* @category Package : @augment-vir/web
+* @package [`@augment-vir/web`](https://www.npmjs.com/package/@augment-vir/web)
+*/
+function isElementFocused(element) {
+	return element.matches(":focus");
+}
+// ../../node_modules/@augment-vir/web/dist/augments/elements/event-target.js
+/**
+* Extract the event target element from an Event.
+*
+* @category Web : Elements
+* @category Package : @augment-vir/web
+* @example
+*
+* ```ts
+* element.addEventListener('click', (event) => {
+*     const eventTarget = extractEventTarget(event, HTMLButtonElement);
+* });
+* ```
+*
+* @package [`@augment-vir/web`](https://www.npmjs.com/package/@augment-vir/web)
+*/
+function extractEventTarget(event, expectedTargetClass, options = {}) {
+	const target = options.useOriginalTarget ? event.target : event.currentTarget;
+	if (!(target instanceof expectedTargetClass)) {
+		const expectedName = expectedTargetClass.name;
+		const actualName = target?.constructor.name;
+		const message = options.useOriginalTarget ? `Current target from event '${event.type}' was not of type '${expectedName}'. Got '${actualName}'.` : `Target from event '${event.type}' was not of type '${expectedName}'. Got '${actualName}'.`;
+		throw new Error(message);
+	}
+	return target;
+}
+// ../../node_modules/@augment-vir/web/dist/augments/elements/listen-to-disconnect.js
+/**
+* Listen for an element to disconnect from the document.
+*
+* @category Web : Elements
+* @package [`@augment-vir/web`](https://www.npmjs.com/package/@augment-vir/web)
+*/
+function listenToElementDisconnect(element, listener) {
+	if (!element.isConnected) {
+		/**
+		* If the element already is not connected, immediately fire the listener and then do
+		* nothing else.
+		*/
+		listener();
+		return () => {};
+	}
+	const observer = new MutationObserver(async () => {
+		if (!element.isConnected) {
+			observer.disconnect();
+			await listener();
+		}
+	});
+	observer.observe(document.body, {
+		childList: true,
+		subtree: true
+	});
+	return () => observer.disconnect();
+}
+// ../../node_modules/@augment-vir/web/dist/augments/elements/walk-active-element.js
+/* node:coverage disable */
+/**
+* Get the currently active element and walks the shadow dom to find, if any, the truly active
+* element nested within the shadow dom.
+*
+* @category Web : Elements
+* @category Package : @augment-vir/web
+* @returns The depth that walking stopped at.
+* @package [`@augment-vir/web`](https://www.npmjs.com/package/@augment-vir/web)
+*/
+function walkActiveElement(callback) {
+	let depth = 0;
+	let activeElement = document.activeElement || void 0;
+	while (activeElement) {
+		if (callback({
+			depth,
+			element: activeElement
+		})) return depth;
+		activeElement = activeElement.shadowRoot?.activeElement || void 0;
+		if (activeElement) ++depth;
+	}
+	return depth;
+}
+// ../../node_modules/device-navigation/dist/util/comparisons.js
+/**
+* Just a wrapper for `>`.
+*
+* @category Internal
+*/
+function greaterThan(a, b) {
+	return a > b;
+}
+/**
+* Just a wrapper for `>`.
+*
+* @category Internal
+*/
+function lessThan(a, b) {
+	return a < b;
+}
+// ../../node_modules/device-navigation/dist/util/focus.js
+/**
+* Focuses an element, scrolling it into view only if it is not already fully visible.
+*
+* @category Util
+*/
+function focusElement(element) {
+	element.scrollIntoView({
+		behavior: "smooth",
+		inline: "nearest",
+		block: "nearest"
+	});
+	element.focus();
+}
+// ../../node_modules/device-navigation/dist/nav-controller/navigate.js
+/**
+* All the possible nav directions.
+*
+* @category Internal
+*/
+var NavDirection;
+(function(NavDirection) {
+	NavDirection["Up"] = "up";
+	NavDirection["Down"] = "down";
+	NavDirection["Left"] = "left";
+	NavDirection["Right"] = "right";
+})(NavDirection || (NavDirection = {}));
+/**
+* All possible nav actions.
+*
+* @category Internal
+*/
+var NavAction;
+(function(NavAction) {
+	NavAction["Enter"] = "enter";
+	NavAction["Exit"] = "exit";
+	NavAction["Activate"] = "activate";
+	NavAction["Focus"] = "focus";
+	NavAction["Navigate"] = "navigate";
+	NavAction["Pibling"] = "pibling";
+})(NavAction || (NavAction = {}));
+/**
+* Finds the default node to select within the given node.
+*
+* @category Internal
+*/
+function findDefaultChild(children) {
+	const coords = {
+		x: -1,
+		y: -1
+	};
+	let node;
+	while (coords.y < children.length - 1 && !node) {
+		coords.y++;
+		const row = children[coords.y];
+		while (row && coords.x < row.length - 1 && !node) {
+			coords.x++;
+			const cell = row[coords.x];
+			if (cell) {
+				if (cell.navEntry.navParams.group) {
+					const results = findDefaultChild(cell.children);
+					if (results) node = results.node;
+				} else if (!cell.navEntry.navParams.disabled) node = cell;
+			}
+		}
+	}
+	if (node) return {
+		node,
+		coords
+	};
+	else return;
+}
+/**
+* Navigate around the nav tree.
+*
+* @category Internal
+*/
+function navigate({ navTree, currentlyFocused, direction, allowWrapping, shouldSkipHoles, blockPerpendicularNavigation, navigationPositionHistory }) {
+	/** If there is no currently focused nav node, try to focus the first node in the tree. */
+	if (!currentlyFocused) {
+		const defaulted = findDefaultChild(navTree.children);
+		if (defaulted) {
+			focusElement(defaulted.node.element);
+			return {
+				success: true,
+				wrapped: false,
+				defaulted: true,
+				newElement: defaulted.node.element,
+				coords: defaulted.coords,
+				direction,
+				navAction: NavAction.Navigate
+			};
+		} else
+ /** Nothing we can do, we found no nav nodes to focus. */
+		return {
+			success: false,
+			reason: "no default element to focus",
+			direction,
+			navAction: NavAction.Navigate
+		};
+	}
+	const { nextNode, requiresWrapping, coords, cursorCoords, isVertical } = calculateNextNode({
+		treePosition: currentlyFocused.position,
+		direction,
+		shouldSkipHoles,
+		blockPerpendicularNavigation,
+		navigationPositionHistory
+	});
+	const isWrappingValid = allowWrapping || !requiresWrapping;
+	if (nextNode && isWrappingValid) {
+		focusElement(nextNode.element);
+		recordHoleNavigation({
+			navigationPositionHistory,
+			coords,
+			cursorCoords,
+			isVertical,
+			sourcePosition: currentlyFocused.position,
+			targetNode: nextNode
+		});
+		return {
+			success: true,
+			defaulted: false,
+			newElement: nextNode.element,
+			wrapped: requiresWrapping,
+			direction,
+			navAction: NavAction.Navigate,
+			coords
+		};
+	} else if (!nextNode) return {
+		success: false,
+		reason: "failed to find node to focus",
+		direction,
+		navAction: NavAction.Navigate
+	};
+	else if (isWrappingValid) return {
+		success: false,
+		reason: "no conditions matched",
+		direction,
+		navAction: NavAction.Navigate
+	};
+	else return {
+		success: false,
+		reason: "wrapping blocked",
+		direction,
+		navAction: NavAction.Navigate
+	};
+}
+function calculateNextNode({ treePosition, direction, shouldSkipHoles, blockPerpendicularNavigation, navigationPositionHistory }) {
+	const parentNode = treePosition.ancestorChain[treePosition.ancestorChain.length - 1]?.node;
+	/**
+	* The entry being navigated away from. A multi-slot (wide) entry occupies several x slots, so
+	* stepping into one of its own slots must be skipped to actually move off of it.
+	*/
+	const sourceEntry = treePosition.node.root ? void 0 : treePosition.node.navEntry;
+	/**
+	* Cap iteration at a full cycle through the relevant dimension so a row or column that only
+	* contains the source entry (e.g. a single wide key) can't loop forever while skipping itself.
+	*/
+	const maxSteps = Math.max(parentNode?.children.length ?? 0, getMaximumRowLength(parentNode?.children ?? [])) + 1;
+	let isValidTarget = false;
+	let output;
+	let step = 1;
+	while (!isValidTarget || !output) {
+		output = innerCalculateNextNode({
+			treePosition,
+			direction,
+			step,
+			shouldSkipHoles,
+			blockPerpendicularNavigation,
+			navigationPositionHistory
+		});
+		isValidTarget = !!output.nextNode && !output.nextNode.navEntry.navParams.disabled && output.nextNode.navEntry !== sourceEntry;
+		step++;
+		if (step > maxSteps) return {
+			nextNode: void 0,
+			requiresWrapping: output.requiresWrapping,
+			coords: output.coords,
+			cursorCoords: output.cursorCoords,
+			isVertical: output.isVertical
+		};
+	}
+	return output;
+}
+function innerCalculateNextNode({ treePosition, direction, step, shouldSkipHoles, blockPerpendicularNavigation, navigationPositionHistory }) {
+	const parentNode = treePosition.ancestorChain[treePosition.ancestorChain.length - 1]?.node;
+	assert.isDefined(parentNode, "missing parent");
+	const isVertical = (direction === NavDirection.Down || direction === NavDirection.Up) && (blockPerpendicularNavigation || parentNode.children.length > 1);
+	const sourceEntry = treePosition.node.root ? void 0 : treePosition.node.navEntry;
+	const increment = direction === NavDirection.Down || direction === NavDirection.Right ? step : -1 * step;
+	const wrapComparison = increment < 0 ? greaterThan : lessThan;
+	const verticalTargetY = wrapNumber(treePosition.nodeCoords.y + increment, {
+		min: 0,
+		max: parentNode.children.length - 1,
+		takeOverflow: true
+	});
+	const horizontalTargetX = wrapNumber(treePosition.nodeCoords.x + increment, {
+		min: 0,
+		max: getMaximumRowLength(parentNode.children) - 1,
+		takeOverflow: true
+	});
+	const verticalSourceX = getRememberedCursor({
+		history: navigationPositionHistory?.lastXByRow,
+		key: treePosition.nodeCoords.y,
+		origin: verticalTargetY,
+		sourceEntry
+	}) ?? getVerticalSourceX(treePosition);
+	const horizontalSourceY = getRememberedCursor({
+		history: navigationPositionHistory?.lastYByColumn,
+		key: treePosition.nodeCoords.x,
+		origin: horizontalTargetX,
+		sourceEntry
+	}) ?? treePosition.nodeCoords.y;
+	const targetY = isVertical ? verticalTargetY : horizontalSourceY;
+	const targetX = isVertical ? verticalSourceX : horizontalTargetX;
+	const target = isVertical ? findNearestNode({
+		nodes: assertWrap.isDefined(parentNode.children[targetY]),
+		shouldSkipHoles,
+		index: targetX
+	}) : findNearestNode({
+		nodes: parentNode.children.map((row) => row[targetX]),
+		shouldSkipHoles,
+		index: targetY
+	});
+	const nextX = isVertical ? target?.index ?? targetX : targetX;
+	const nextY = isVertical ? targetY : target?.index ?? targetY;
+	const requiresWrapping = isVertical ? wrapComparison(targetY, treePosition.nodeCoords.y) : wrapComparison(targetX, treePosition.nodeCoords.x);
+	return {
+		nextNode: target?.node,
+		requiresWrapping,
+		coords: {
+			x: nextX,
+			y: nextY
+		},
+		cursorCoords: {
+			x: isVertical ? verticalSourceX : targetX,
+			y: isVertical ? targetY : horizontalSourceY
+		},
+		isVertical
+	};
+}
+function getMaximumRowLength(rows) {
+	return rows.reduce((maximumLength, row) => {
+		return Math.max(maximumLength, row.length);
+	}, 0);
+}
+/**
+* The perpendicular coordinate that a previous hole navigation left behind, so that navigating back
+* to where it came from returns to the same slot instead of the hole's nearest neighbor.
+*/
+function getRememberedCursor({ history, key, origin, sourceEntry }) {
+	const position = history?.get(key);
+	if (position && position.entry === sourceEntry && position.origin === origin) return position.cursor;
+}
+/**
+* Remembers the slot that this navigation aimed at whenever the entry it landed on does not sit
+* there. That happens both when the aimed-at slot was a hole and when it was covered by a
+* multi-slot (wide or tall) entry, which always reports the coordinates of its leading slot.
+*/
+function recordHoleNavigation({ navigationPositionHistory, coords, cursorCoords, isVertical, sourcePosition, targetNode }) {
+	/** The coordinates that the next navigation will start from. */
+	const entryCoords = {
+		x: targetNode.navEntry.navParams.x ?? coords.x,
+		y: targetNode.navEntry.navParams.y ?? coords.y
+	};
+	if (isVertical && entryCoords.x !== cursorCoords.x) navigationPositionHistory.lastXByRow.set(entryCoords.y, {
+		entry: targetNode.navEntry,
+		origin: sourcePosition.nodeCoords.y,
+		cursor: cursorCoords.x
+	});
+	else if (!isVertical && entryCoords.y !== cursorCoords.y) navigationPositionHistory.lastYByColumn.set(entryCoords.x, {
+		entry: targetNode.navEntry,
+		origin: sourcePosition.nodeCoords.x,
+		cursor: cursorCoords.y
+	});
+}
+/**
+* The x slot a vertical navigation should originate from. For a multi-slot (wide) entry this is its
+* center slot, so moving up or down lands on whatever sits above or below its middle rather than
+* its leading edge.
+*/
+function getVerticalSourceX(treePosition) {
+	const node = treePosition.node;
+	if (node.root || node.navEntry.navParams.x == void 0) return treePosition.nodeCoords.x;
+	return node.navEntry.navParams.x + Math.floor(((node.navEntry.navParams.width || 1) - 1) / 2);
+}
+/**
+* Finds the node at the given index within a single row or column. When that slot is a hole and
+* holes are not skipped, the nearest enabled node is used instead, preferring the lower index.
+*/
+function findNearestNode({ nodes, shouldSkipHoles, index }) {
+	const exactNode = nodes[index];
+	if (exactNode && (shouldSkipHoles || !exactNode.navEntry.navParams.disabled)) return {
+		node: exactNode,
+		index
+	};
+	else if (shouldSkipHoles) return;
+	const enabledNodes = nodes.flatMap((node, nodeIndex) => {
+		return node && !node.navEntry.navParams.disabled ? [{
+			node,
+			index: nodeIndex
+		}] : [];
+	});
+	return enabledNodes.findLast((entry) => entry.index < index) ?? enabledNodes.find((entry) => entry.index > index);
+}
+/**
+* Navigate only to piblings (siblings of parent).
+*
+* @category Internal
+*/
+function navigatePibling({ currentlyFocused, direction, allowWrapping, shouldSkipHoles, blockPerpendicularNavigation }) {
+	const parent = currentlyFocused.position.ancestorChain[currentlyFocused.position.ancestorChain.length - 1];
+	if (!parent) return {
+		success: false,
+		reason: "no parent to find a pibling from",
+		direction,
+		navAction: NavAction.Pibling
+	};
+	const { nextNode, requiresWrapping, coords } = calculateNextNode({
+		treePosition: parent,
+		direction,
+		shouldSkipHoles,
+		blockPerpendicularNavigation
+	});
+	const nodeToFocus = nextNode?.navEntry.navParams.group ? findDefaultChild(nextNode.children) : {
+		node: nextNode,
+		coords
+	};
+	const isWrappingValid = allowWrapping || !requiresWrapping;
+	if (!nodeToFocus || !nodeToFocus.node) return {
+		success: false,
+		reason: "no node to navigate to",
+		direction,
+		navAction: NavAction.Pibling
+	};
+	else if (isWrappingValid) {
+		focusElement(nodeToFocus.node.element);
+		return {
+			success: true,
+			defaulted: false,
+			newElement: nodeToFocus.node.element,
+			wrapped: requiresWrapping,
+			coords: nodeToFocus.coords,
+			direction,
+			navAction: NavAction.Pibling
+		};
+	} else return {
+		success: false,
+		reason: "wrapping blocked",
+		direction,
+		navAction: NavAction.Pibling
+	};
+}
+// ../../node_modules/device-navigation/dist/directives/nav-entry.js
+/**
+* Values for the nav attribute that `nav` applies to elements.
+*
+* @category Internal
+*/
+var NavValue;
+(function(NavValue) {
+	NavValue["Disabled"] = "disabled";
+	NavValue["Group"] = "group";
+	NavValue["Focused"] = "focused";
+	NavValue["Active"] = "active";
+})(NavValue || (NavValue = {}));
+/**
+* The attribute which the `nav` directive applies to elements with a value of {@link NavValue}.
+*
+* @category Internal
+*/
+var navAttribute = {
+	/** Name of the attribute. */
+	name: "data-nav",
+	/**
+	* Use this to generate a query selector string for the attribute, to be within with JavaScript
+	* queries.
+	*/
+	js(value) {
+		if (value) return `[${navAttribute.name}*="${value}"]`;
+		else return `[${navAttribute.name}]`;
+	},
+	/** Use this to generate a selector for the attribute in CSS. */
+	css({ baseSelector = "", navValue } = {}) {
+		return css`
+            ${r$1(baseSelector)}${r$1(navAttribute.js(navValue))}
+        `;
+	}
+};
+/**
+* The property with which {@link NavEntry} instances are attached to elements.
+*
+* @category Internal
+*/
+var navEntryPropertyKey = "navEntry";
+/**
+* Checks if the given element has a {@link NavEntry} instance attached to it via
+* {@link navEntryPropertyKey}
+*
+* @category Internal
+*/
+function hasNavEntry(element) {
+	return navEntryPropertyKey in element;
+}
+/**
+* Extracts a {@link NavEntry} instance attached to the given element, if it exists, by checking the
+* {@link navEntryPropertyKey} property.
+*
+* @category Internal
+*/
+function extractNavEntry(element) {
+	if (hasNavEntry(element)) {
+		const navEntry = element[navEntryPropertyKey];
+		return assertWrap.instanceOf(navEntry, NavEntry, "Invalid nav entry");
+	} else return;
+}
+function createEventListener(navEntry) {
+	return (event) => {
+		if (navEntry.navParams.group || navEntry.navParams.disabled || navEntry.navController.locked) return;
+		else if (event.type === "mousedown" && !navEntry.navController.options.activateOnMouseUp || event.type === "mouseup" && navEntry.navController.options.activateOnMouseUp) {
+			if (event.target === navEntry.element) navEntry.activate(true);
+		} else if (event.type === "mouseup" || event.type === "focus") {
+			if (event.target === navEntry.element) navEntry.focus(true);
+		} else if (event.type === "mousemove") {
+			if (event.target === navEntry.element && navEntry.navValue !== NavValue.Active) navEntry.focus(true);
+		} else if (event.type === "blur" || event.type === "mouseleave") {
+			if (event.target === navEntry.element) {
+				navEntry.activate(false);
+				navEntry.focus(false);
+			}
+		}
+	};
+}
+/**
+* A class that is attached to all navigable elements. It is attached to the
+* {@link navEntryPropertyKey} property.
+*
+* @category Internal
+*/
+var NavEntry = class {
+	element;
+	navParams;
+	navTreeNode;
+	navValue;
+	/** Use a singular event listener for all events so it can be removed. */
+	eventListener = createEventListener(this);
+	constructor(element, navController, navParams) {
+		this.element = element;
+		this.navParams = navParams;
+		this.attachListeners();
+		this.navController = navController;
+	}
+	/** Set the {@link NavController} and add this instance to it. */
+	set navController(navController) {
+		if (this._navController !== navController) {
+			this._navController?.removeNavEntry(this);
+			this._navController = navController;
+			navController.addNavEntry(this);
+		}
+	}
+	/** Set the current {@link NavController}. */
+	get navController() {
+		assert.isDefined(this._navController, "this.navController has not been set in NavEntry constructor yet.");
+		return this._navController;
+	}
+	/** Clear all nav values from the element, just leave the plain attribute (without a value). */
+	clearNavValue() {
+		if (this.navParams.group || this.navController.locked) return;
+		makeWritable(this).navValue = void 0;
+		this.element.setAttribute(navAttribute.name, "");
+		if (isElementFocused(this.element)) this.element.blur();
+	}
+	/** Focus or blur the element. */
+	focus(enabled, skipListener) {
+		const previousNavValue = this.navValue;
+		const alreadySet = enabled === (previousNavValue === NavValue.Focused);
+		if (this.navParams.group || this.navController.locked || alreadySet || !enabled && this.navController.options.alwaysRequireFocused) return;
+		if (enabled) {
+			this.setNavValue(NavValue.Focused);
+			if (!isElementFocused(this.element)) this.element.focus();
+		} else {
+			this.removeNavValue(NavValue.Focused);
+			if (isElementFocused(this.element)) this.element.blur();
+		}
+		if (!skipListener) this.navParams.listeners?.focus?.({
+			element: this.element,
+			navEntry: this,
+			enabled,
+			previousNavValue
+		});
+		return this.navController.triggerNavEntry(this, enabled, NavAction.Focus);
+	}
+	/** Activate or deactivate the element. */
+	activate(enabled) {
+		const previousNavValue = this.navValue;
+		const alreadySet = enabled === (previousNavValue === NavValue.Active);
+		if (this.navParams.group || this.navController.locked || alreadySet) return;
+		this.focus(enabled, true);
+		if (enabled) this.setNavValue(NavValue.Active);
+		else this.setNavValue(NavValue.Focused);
+		this.navParams.listeners?.activate?.({
+			element: this.element,
+			navEntry: this,
+			enabled,
+			previousNavValue
+		});
+		return this.navController.triggerNavEntry(this, enabled, NavAction.Activate);
+	}
+	/** Set the given {@link NavValue} on the element. */
+	setNavValue(navValue) {
+		makeWritable(this).navValue = navValue;
+		this.element.setAttribute(navAttribute.name, navValue);
+	}
+	/** Remove the given {@link NavValue}, if it exists, from the element. */
+	removeNavValue(navValue) {
+		if (this.navValue === navValue) {
+			makeWritable(this).navValue = void 0;
+			this.element.setAttribute(navAttribute.name, "");
+		}
+	}
+	/** Attach default mouse and focus listeners. */
+	attachListeners() {
+		this.element.addEventListener("mousemove", this.eventListener, true);
+		this.element.addEventListener("mouseleave", this.eventListener, true);
+		this.element.addEventListener("mousedown", this.eventListener, true);
+		this.element.addEventListener("mouseup", this.eventListener, true);
+		this.element.addEventListener("focus", this.eventListener, true);
+		this.element.addEventListener("blur", this.eventListener, true);
+	}
+};
+// ../../node_modules/device-navigation/dist/util/attributes.js
+/**
+* Apply all given attribute key/value pairs to the given element.
+*
+* @category Internal
+*/
+function applyAttributes(element, attributes) {
+	Object.entries(attributes).forEach(([attributeName, attributeValue]) => {
+		if (check.isBoolean(attributeValue) && attributeValue) element.setAttribute(attributeName, "");
+		else if (check.isBoolean(attributeValue) || attributeValue == void 0) element.removeAttribute(attributeName);
+		else element.setAttribute(attributeName, String(attributeValue));
+	});
+}
+// ../../node_modules/device-navigation/dist/directives/modify-element.directive.js
+/**
+* Makes arbitrary modifications to the element that its attached to.
+*
+* @category Internal
+*/
+var modifyElement = e$5(class extends i {
+	element;
+	lastKey;
+	constructor(partInfo) {
+		super(partInfo);
+		this.element = extractElement(partInfo, "modifyElement");
+	}
+	render(renderKey, callback, updateCallback) {
+		if (renderKey !== this.lastKey) {
+			callback(this.element);
+			this.lastKey = renderKey;
+		}
+		updateCallback?.(this.element);
+		return E;
+	}
+});
+// ../../node_modules/device-navigation/dist/directives/nav.directive.js
+/**
+* Used to determine an element's initial {@link navAttribute} value.
+*
+* @category Internal
+*/
+function determineNavValue(params) {
+	if ("group" in params) return NavValue.Group;
+	else if (params.disabled) return NavValue.Disabled;
+	else return "";
+}
+/**
+* Mark an element for navigation.
+*
+* This automatically applies the `tabindex` attribute and all keyboard and mouse listeners needed
+* to enable `NavController` functionality.
+*
+* @category Main
+*/
+function nav(navController, params = {}) {
+	return modifyElement(stringify(omitObjectKeys(params, ["autoFocus", "listeners"])), (element) => {
+		navController.needsUpdate = true;
+		const isNavigable = !params.group && !params.disabled;
+		assert.instanceOf(element, HTMLElement);
+		const existingNavEntry = extractNavEntry(element);
+		const navEntry = existingNavEntry || new NavEntry(element, navController, params);
+		applyAttributes(element, {
+			[navAttribute.name]: isNavigable ? navEntry.navValue || determineNavValue(params) : determineNavValue(params),
+			tabindex: isNavigable ? 0 : -1
+		});
+		if (hasNavEntry(element)) {
+			navEntry.navParams = params;
+			navEntry.navController = navController;
+		} else element[navEntryPropertyKey] = navEntry;
+		if (!existingNavEntry && params.autoFocus && isNavigable) window.requestAnimationFrame(() => {
+			extractNavEntry(element)?.focus(true);
+		});
+		if (isNavigable) element.style.setProperty("cursor", "pointer");
+		else element.style.removeProperty("cursor");
+		navController.queueDefaultFocus(true);
+	}, (element) => {
+		const navEntry = extractNavEntry(element);
+		if (navEntry) navEntry.navParams = {
+			...navEntry.navParams,
+			listeners: params.listeners
+		};
+	});
+}
+// ../../node_modules/device-navigation/dist/nav-controller/enter-into.js
+/**
+* Enter into the currently focused node's children. Focuses the first child. Fails if there are no
+* children to focus.
+*
+* @category Internal
+*/
+function enterInto(navTree, currentlyFocused) {
+	if (!currentlyFocused) return {
+		success: false,
+		reason: "no focused node to enter into",
+		direction: void 0,
+		navAction: NavAction.Enter
+	};
+	else if (!currentlyFocused.position.node.children.length) return {
+		success: false,
+		reason: "no children to enter into",
+		direction: void 0,
+		navAction: NavAction.Enter
+	};
+	const newNode = currentlyFocused.position.node.children[0]?.[0];
+	if (!newNode) return {
+		success: false,
+		reason: "failed to find first child to enter into",
+		direction: void 0,
+		navAction: NavAction.Enter
+	};
+	focusElement(newNode.element);
+	return {
+		success: true,
+		defaulted: false,
+		wrapped: false,
+		newElement: newNode.element,
+		direction: void 0,
+		navAction: NavAction.Enter,
+		coords: {
+			x: 0,
+			y: 0
+		}
+	};
+}
+// ../../node_modules/device-navigation/dist/nav-tree/walk-nav-tree.js
+/**
+* Walk each node in the tree with a depth-first traversal. Walking stops if the callback returns
+* true.
+*
+* @category Internal
+* @returns The nav tree node that the callback returned `true` on, if any. Otherwise, `undefined`.
+*/
+function walkNavTree(tree, callback) {
+	return walkRecursively([{
+		ancestorChain: [],
+		node: tree,
+		nodeCoords: {
+			x: 0,
+			y: 0
+		}
+	}], tree.children, callback);
+}
+function walkRecursively(ancestorChain, children, callback) {
+	for (let y = 0; y < children.length; y++) {
+		const row = children[y];
+		for (let x = 0; x < row.length; x++) {
+			const node = row[x];
+			if (!node) continue;
+			const walkResult = {
+				ancestorChain,
+				nodeCoords: {
+					x,
+					y
+				},
+				node
+			};
+			if (callback(walkResult)) return walkResult;
+			const result = walkRecursively(ancestorChain.concat(walkResult), node.children, callback);
+			if (result) return result;
+		}
+	}
+}
+/**
+* Finds the given {@link NavEntry} in the given {@link NavTree}. If it does not exist, error out.
+*
+* @category Internal
+* @throws Error if the {@link NavEntry} is not found in the {@link NavTree}.
+*/
+function findNavTreeNodeByNavEntry(navTree, navEntry) {
+	const walkResult = walkNavTree(navTree, ({ node }) => {
+		return !node.root && node.navEntry === navEntry;
+	});
+	if (!walkResult) throw new Error("Failed to find NavEntry in NavTree.");
+	return walkResult;
+}
+// ../../node_modules/device-navigation/dist/nav-controller/exit-out-of.js
+/**
+* Shift focus from the currently focused node to its parent. If there is no parent, or rather if
+* the parent is the tree root, this returns a failure result.
+*
+* @category Internal
+*/
+function exitOutOf(navTree, currentlyFocused) {
+	if (!currentlyFocused) return {
+		success: false,
+		reason: "no focused node to exit out of",
+		direction: void 0,
+		navAction: NavAction.Exit
+	};
+	const closestGroupAncestor = currentlyFocused.position.ancestorChain.toReversed().find((ancestor) => !ancestor.node.root && !ancestor.node.navEntry.navParams.group)?.node;
+	if (!closestGroupAncestor || closestGroupAncestor.root) return {
+		success: false,
+		reason: "failed to find ancestor, nothing to exit to",
+		direction: void 0,
+		navAction: NavAction.Exit
+	};
+	const { nodeCoords } = findNavTreeNodeByNavEntry(navTree, closestGroupAncestor.navEntry);
+	focusElement(closestGroupAncestor.element);
+	return {
+		success: true,
+		defaulted: false,
+		wrapped: false,
+		newElement: closestGroupAncestor.element,
+		direction: void 0,
+		navAction: NavAction.Exit,
+		coords: nodeCoords
+	};
+}
+// ../../node_modules/device-navigation/dist/nav-controller/nav-controller-events.js
+/**
+* This event is emitted from `NavController` when a nav exit is triggered.
+*
+* @category Events
+*/
+var NavExitEvent = class extends defineTypedCustomEvent()("nav-exit") {};
+/**
+* This event is emitted from `NavController` when a nav activate is triggered.
+*
+* @category Events
+*/
+var NavActivateEvent = class extends defineTypedCustomEvent()("nav-activate") {};
+/**
+* This event is emitted from `NavController` when a nav focus is triggered.
+*
+* @category Events
+*/
+var NavFocusEvent = class extends defineTypedCustomEvent()("nav-focus") {};
+/**
+* This event is emitted from `NavController` when a nav enter is triggered.
+*
+* @category Events
+*/
+var NavEnterEvent = class extends defineTypedCustomEvent()("nav-enter") {};
+/**
+* This event is emitted from `NavController` when a normal navigation is triggered.
+*
+* @category Events
+*/
+var NavigateEvent = class extends defineTypedCustomEvent()("nav-navigate") {};
+/**
+* This event is emitted from `NavController` when a pibling navigation is triggered.
+*
+* @category Events
+*/
+var NavPiblingEvent = class extends defineTypedCustomEvent()("nav-navigate-pibling") {};
+// ../../node_modules/device-navigation/dist/nav-tree/nav-tree.js
+/**
+* Maps an `ElementTree` to a {@link NavTree}.
+*
+* @category Internal
+*/
+function mapTree(elementTree) {
+	return {
+		root: true,
+		children: mapTreeRecursively(elementTree)?.children || []
+	};
+}
+function mapTreeRecursively(elementTree) {
+	const element = elementTree.element;
+	if (!(element instanceof HTMLElement)) return;
+	const navEntry = extractNavEntry(element);
+	const children = expandChildren(elementTree);
+	if (!!navEntry?.navParams.group && !!children.length || !!children.length || !!navEntry) return {
+		root: false,
+		element,
+		navEntry,
+		children
+	};
+	else return;
+}
+function expandChildren(elementTreeNode) {
+	const rawNodes = [];
+	const rawChildren = [];
+	function pushNode(node) {
+		if (node.navEntry?.navParams.group && !node.children.length) return;
+		else if (!node.navEntry) {
+			/**
+			* A wide entry occupies multiple slots in its already-expanded children, so dedupe
+			* repeated references to avoid pushing (and re-expanding) the same entry many times.
+			*/
+			const pushed = /* @__PURE__ */ new Set();
+			node.children.forEach((row) => {
+				return row.forEach((child) => {
+					if (!pushed.has(child)) {
+						pushed.add(child);
+						pushNode(child);
+					}
+				});
+			});
+			return;
+		}
+		rawNodes.push({
+			height: node.navEntry.navParams.height || 1,
+			node,
+			x: node.navEntry.navParams.x,
+			y: node.navEntry.navParams.y || 0
+		});
+	}
+	elementTreeNode.children.forEach((child) => {
+		const newNode = mapTreeRecursively(child);
+		if (newNode) pushNode(newNode);
+	});
+	const maximumFiniteY = rawNodes.reduce((maximumY, rawNode) => {
+		return Math.max(maximumY, rawNode.y + (rawNode.height === 1e400 ? 0 : rawNode.height - 1));
+	}, 0);
+	rawNodes.forEach((rawNode) => {
+		createArray(rawNode.height === 1e400 ? maximumFiniteY - rawNode.y + 1 : rawNode.height, (offset) => rawNode.y + offset).forEach((y) => {
+			const row = getOrSet(rawChildren, y, () => {
+				return {
+					noX: [],
+					withX: [],
+					y
+				};
+			});
+			if (rawNode.x == void 0) row.noX.push(rawNode.node);
+			else row.withX.push({
+				x: rawNode.x,
+				node: rawNode.node
+			});
+		});
+	});
+	const maximumFiniteX = rawChildren.flatMap((row) => row.withX).reduce((maximumX, entry) => {
+		const entryWidth = entry.node.navEntry?.navParams.width || 1;
+		return Math.max(maximumX, entry.x + (entryWidth === 1e400 ? 0 : entryWidth - 1));
+	}, 0);
+	return rawChildren.sort((rowA, rowB) => {
+		return rowA.y - rowB.y;
+	}).map((row) => {
+		row.withX.sort((a, b) => {
+			return a.x - b.x;
+		});
+		row.withX.forEach(({ x, node }) => {
+			const width = node.navEntry?.navParams.width || 1;
+			/** Fill every x slot the entry spans so vertical nav into it works at any column. */
+			createArray(width === 1e400 ? maximumFiniteX - x + 1 : width, (offset) => x + offset).forEach((slot) => {
+				if (row.noX[slot]) row.noX.splice(slot, 0, node);
+				else row.noX[slot] = node;
+			});
+		});
+		return row.noX;
+	}).filter((row) => row.some(check.isTruthy));
+}
+// ../../node_modules/device-navigation/dist/nav-controller/nav-controller.js
+/**
+* Allows navigation around the nav tree contained within the given `rootElement`. If there is no
+* nav tree, all operations simply do nothing. For a full example, see
+* {@link https://github.com/electrovir/device-navigation/blob/dev/src/test/elements/vir-test-app.element.ts | vir-test-app.element.ts}.
+*
+* @category Main
+* @example
+*
+* ```ts
+* import {NavController, NavDirection} from 'device-navigation';
+*
+* const navController = new NavController(host);
+*
+* window.addEventListener('keydown', (event) => {
+*     if (event.code === 'ArrowDown') {
+*         navController.navigate({direction: NavDirection.Down, allowWrapper: false});
+*     } else if (event.code === 'ArrowUp') {
+*         navController.navigate({direction: NavDirection.Up, allowWrapper: false});
+*     }
+*     // etc. all other navigation directions
+* });
+* ```
+*/
+var NavController = class extends ListenTarget {
+	rootElement;
+	options;
+	constructor(rootElement, options = {}) {
+		super();
+		this.rootElement = rootElement;
+		this.options = options;
+	}
+	/** If `true`, the nav tree will rebuild on next operation. */
+	needsUpdate = false;
+	/** If true, all nav is prevented. */
+	locked = false;
+	navEntries = /* @__PURE__ */ new Set();
+	currentNavEntry;
+	cachedNavTree;
+	navigationPositionHistory = {
+		lastXByRow: /* @__PURE__ */ new Map(),
+		lastYByColumn: /* @__PURE__ */ new Map()
+	};
+	/**
+	* Invalidates remembered hole-navigation positions for the row and columns that the given
+	* position occupies.
+	*/
+	recordNavigationPosition(position) {
+		const navEntry = position.node.root ? void 0 : position.node.navEntry;
+		const entryX = navEntry?.navParams.x ?? position.nodeCoords.x;
+		const entryWidth = navEntry?.navParams.width || 1;
+		const entryY = navEntry?.navParams.y ?? position.nodeCoords.y;
+		const entryHeight = navEntry?.navParams.height || 1;
+		if (entryHeight === 1e400) this.navigationPositionHistory.lastXByRow.clear();
+		else createArray(entryHeight, (offset) => entryY + offset).forEach((entryRow) => {
+			this.navigationPositionHistory.lastXByRow.delete(entryRow);
+		});
+		if (entryWidth === 1e400) this.navigationPositionHistory.lastYByColumn.clear();
+		else createArray(entryWidth, (offset) => entryX + offset).forEach((entryColumn) => {
+			this.navigationPositionHistory.lastYByColumn.delete(entryColumn);
+		});
+	}
+	/** Gets or builds the current nav tree. */
+	getNavTree() {
+		if (this.needsUpdate || !this.cachedNavTree) {
+			this.needsUpdate = false;
+			const navTree = this.buildNavTree();
+			this.syncCurrentNavEntry(navTree);
+			return navTree;
+		} else return this.cachedNavTree;
+	}
+	/** Clears the current nav entry and disconnect listener when it matches the active entry. */
+	clearCurrentNavEntry(currentNavEntry) {
+		currentNavEntry?.removeDisconnectListener();
+		if (!currentNavEntry || this.currentNavEntry === currentNavEntry) this.currentNavEntry = void 0;
+	}
+	/** Updates the current nav entry's position after the nav tree changes. */
+	syncCurrentNavEntry(navTree) {
+		const currentNavEntry = this.currentNavEntry;
+		if (!currentNavEntry) return;
+		try {
+			const position = findNavTreeNodeByNavEntry(navTree, currentNavEntry.entry);
+			if (currentNavEntry.entry.navParams.group || currentNavEntry.entry.navParams.disabled) this.clearCurrentNavEntry(currentNavEntry);
+			else {
+				this.currentNavEntry = {
+					...currentNavEntry,
+					position
+				};
+				if (currentNavEntry.position.nodeCoords.x !== position.nodeCoords.x || currentNavEntry.position.nodeCoords.y !== position.nodeCoords.y) this.recordNavigationPosition(position);
+			}
+		} catch {
+			this.clearCurrentNavEntry(currentNavEntry);
+		}
+	}
+	/** Focus the default element for the whole tree. */
+	focusDefaultElement() {
+		findDefaultChild(this.getNavTree().children)?.node.navEntry.focus(true);
+	}
+	/**
+	* Schedules a post-render pass that ensures a valid nav entry is focused when
+	* `alwaysRequireFocused` is enabled.
+	*
+	* This reconciles controller state after dynamic DOM updates: it keeps the current entry when
+	* it still exists in the rebuilt nav tree, clears it when it was removed or became
+	* non-navigable, and focuses the tree's default entry when no current entry remains.
+	*
+	* @internal
+	*/
+	queueDefaultFocus(force = false) {
+		if (this.options.alwaysRequireFocused && (force || !this.currentNavEntry)) {
+			this.needsUpdate = true;
+			requestAnimationFrame(() => {
+				const currentNavEntry = this.currentNavEntry;
+				if (currentNavEntry) {
+					this.getNavTree();
+					if (this.currentNavEntry) {
+						currentNavEntry.entry.focus(true);
+						return;
+					}
+				}
+				if (!this.currentNavEntry) this.focusDefaultElement();
+			});
+		}
+	}
+	/** Add a new {@link NavEntry} to this controller. */
+	addNavEntry(navEntry) {
+		this.needsUpdate = true;
+		this.navEntries.add(navEntry);
+		this.queueDefaultFocus();
+	}
+	/** Remove a {@link NavEntry} from this controller. */
+	removeNavEntry(navEntry) {
+		this.needsUpdate = true;
+		this.navEntries.delete(navEntry);
+		this.queueDefaultFocus();
+	}
+	/** Sets the current nav entry with the given action. */
+	triggerNavEntry(navEntry, enabled, navAction) {
+		if (this.locked) return {
+			success: false,
+			direction: void 0,
+			navAction,
+			reason: "NavController is locked."
+		};
+		else if (!navEntry) return {
+			success: false,
+			direction: void 0,
+			navAction,
+			reason: "No nav entry to operate on."
+		};
+		const position = walkNavTree(this.getNavTree(), ({ node }) => {
+			return !node.root && node.navEntry === navEntry;
+		});
+		if (!position) return {
+			success: false,
+			direction: void 0,
+			navAction,
+			reason: "Nav entry is not in the current nav tree."
+		};
+		if (enabled) {
+			this.navEntries.forEach((nestedNavEntry) => {
+				if (nestedNavEntry !== navEntry) nestedNavEntry.clearNavValue();
+			});
+			this.currentNavEntry?.removeDisconnectListener();
+			this.currentNavEntry = {
+				entry: navEntry,
+				navAction,
+				position,
+				removeDisconnectListener: listenToElementDisconnect(navEntry.element, () => {
+					if (this.currentNavEntry?.entry.element === navEntry.element) {
+						this.needsUpdate = true;
+						this.currentNavEntry = void 0;
+						this.queueDefaultFocus();
+					}
+				})
+			};
+			this.recordNavigationPosition(position);
+		} else if (this.currentNavEntry?.entry === navEntry && this.currentNavEntry.navAction === navAction && !this.options.alwaysRequireFocused) {
+			this.currentNavEntry.removeDisconnectListener();
+			this.currentNavEntry = void 0;
+		}
+		const result = {
+			success: true,
+			defaulted: false,
+			direction: void 0,
+			newElement: navEntry.element,
+			wrapped: false,
+			navAction,
+			coords: position.nodeCoords
+		};
+		if (enabled) {
+			if (navAction === NavAction.Activate) this.dispatch(new NavActivateEvent({ detail: result }));
+			else if (navAction === NavAction.Focus) this.dispatch(new NavFocusEvent({ detail: result }));
+		}
+		return result;
+	}
+	/** Navigate around the nav tree. */
+	navigate({ direction, allowWrapping, blockPerpendicularNavigation, shouldSkipHoles }) {
+		if (this.locked) return {
+			success: false,
+			direction,
+			navAction: NavAction.Navigate,
+			reason: "NavController is locked."
+		};
+		const result = navigate({
+			navTree: this.getNavTree(),
+			currentlyFocused: this.currentNavEntry,
+			direction,
+			allowWrapping,
+			shouldSkipHoles: !!shouldSkipHoles,
+			blockPerpendicularNavigation: !!blockPerpendicularNavigation,
+			navigationPositionHistory: this.navigationPositionHistory
+		});
+		this.dispatch(new NavigateEvent({ detail: result }));
+		return result;
+	}
+	enterInto({ fallbackToActivate } = {}) {
+		if (this.locked) return {
+			success: false,
+			direction: void 0,
+			navAction: NavAction.Enter,
+			reason: "NavController is locked."
+		};
+		const result = enterInto(this.getNavTree(), this.currentNavEntry);
+		if (!result.success && fallbackToActivate) return this.activate();
+		else {
+			this.dispatch(new NavEnterEvent({ detail: result }));
+			return result;
+		}
+	}
+	/** Activate the currently focused nav entry. */
+	activate() {
+		if (this.locked) return {
+			success: false,
+			direction: void 0,
+			navAction: NavAction.Activate,
+			reason: "NavController is locked."
+		};
+		else if (!this.currentNavEntry?.entry) return {
+			success: false,
+			direction: void 0,
+			navAction: NavAction.Activate,
+			reason: "No focused NavEntry to activate."
+		};
+		const result = this.currentNavEntry.entry.activate(true);
+		if (result) return result;
+		else return {
+			success: false,
+			direction: void 0,
+			navAction: NavAction.Activate,
+			reason: "Cannot activate a group"
+		};
+	}
+	/** Deactivate the currently active nav entry. */
+	deactivate() {
+		if (this.locked) return {
+			success: false,
+			direction: void 0,
+			navAction: NavAction.Activate,
+			reason: "NavController is locked."
+		};
+		else if (this.currentNavEntry?.navAction !== NavAction.Activate) return {
+			success: false,
+			direction: void 0,
+			navAction: NavAction.Activate,
+			reason: "No active NavEntry to deactivate."
+		};
+		const result = this.currentNavEntry.entry.activate(false);
+		if (result) return result;
+		else return {
+			success: false,
+			direction: void 0,
+			navAction: NavAction.Activate,
+			reason: "Cannot deactivate a group"
+		};
+	}
+	/**
+	* Shift focus from the currently focused node to its parent. If there is no parent, or rather
+	* if the parent is the tree root, this fails.
+	*/
+	exitOutOf() {
+		if (this.locked) return {
+			success: false,
+			direction: void 0,
+			navAction: NavAction.Exit,
+			reason: "NavController is locked."
+		};
+		const navTree = this.getNavTree();
+		if (this.currentNavEntry?.navAction === NavAction.Activate) this.currentNavEntry.entry.focus(true);
+		const result = exitOutOf(navTree, this.currentNavEntry);
+		this.dispatch(new NavExitEvent({ detail: result }));
+		return result;
+	}
+	/** Navigate to siblings of the parent of the currently focused element, if they exist. */
+	navigatePibling({ allowWrapping, direction, blockPerpendicularNavigation, shouldSkipHoles }) {
+		if (this.locked) return {
+			success: false,
+			direction,
+			navAction: NavAction.Pibling,
+			reason: "NavController is locked."
+		};
+		const navTree = this.getNavTree();
+		const result = {
+			...this.currentNavEntry ? navigatePibling({
+				currentlyFocused: this.currentNavEntry,
+				direction,
+				allowWrapping,
+				shouldSkipHoles: !!shouldSkipHoles,
+				blockPerpendicularNavigation: !!blockPerpendicularNavigation
+			}) : navigate({
+				navTree,
+				currentlyFocused: void 0,
+				direction,
+				allowWrapping,
+				shouldSkipHoles: !!shouldSkipHoles,
+				blockPerpendicularNavigation: !!blockPerpendicularNavigation,
+				navigationPositionHistory: this.navigationPositionHistory
+			}),
+			navAction: NavAction.Pibling
+		};
+		this.dispatch(new NavPiblingEvent({ detail: result }));
+		return result;
+	}
+	/** Builds the latest tree, sets it internally, and returns it. */
+	buildNavTree() {
+		const tree = mapTree(getNestedChildrenTree(this.rootElement));
+		this.cachedNavTree = tree;
+		return tree;
+	}
+};
+// ../../node_modules/page-active/dist/page-active.observable.js
+var globalDocument = globalThis.document;
+/**
+* The observable that keeps track of page activation. This is not exported by the package as we
+* can't have multiple instances of it.
+*/
+var PageActiveObservable = class extends Observable {
+	constructor() {
+		super({
+			defaultValue: !!globalDocument && !globalDocument.hidden,
+			equalityCheck: check.strictEquals
+		});
+		if (!globalDocument) return;
+		const visibilityHandler = (event) => this.updateVisibility(event, globalDocument);
+		[
+			"visibilitychange",
+			"pageshow",
+			"pagehide",
+			"focus",
+			"blur"
+		].forEach((eventType) => globalThis.addEventListener(eventType, visibilityHandler));
+	}
+	updateVisibility(event, document) {
+		const isChangeToActive = activeEvents.includes(event.type);
+		const isChangeToInactive = inactiveEvents.includes(event.type);
+		const isActiveNow = isChangeToActive || !isChangeToInactive && (document.hasFocus() || !document.hidden);
+		this.setValue(isActiveNow);
+	}
+};
+var inactiveEvents = [
+	"blur",
+	"focusout",
+	"pagehide"
+];
+var activeEvents = [
+	"focus",
+	"focusin",
+	"pageshow"
+];
+// ../../node_modules/page-active/dist/index.js
+var pageActiveObservable = new PageActiveObservable();
+/**
+* Listen to changes in page activation.
+*
+* @category Main
+* @returns A callback used to remove the listener.
+*/
+function listenToPageActivation(fireImmediately, listener) {
+	return pageActiveObservable.listen(fireImmediately, listener);
+}
+// ../vira/src/util/popover-manager.ts
+/**
+* Used to prevent popovers from closing when a text input is active.
+*
+* @category Internal
+*/
+function isInputLikeElement(element) {
+	return element instanceof HTMLInputElement && (element.type === "text" || element.type === "search" || element.type === "email" || element.type === "url" || element.type === "tel" || element.type === "password" || element.type === "number") || element instanceof HTMLTextAreaElement || element instanceof HTMLElement && element.isContentEditable;
+}
+/**
+* Whether a keyboard click (a click with `detail` of `0`) came from pressing Enter in a text input,
+* which browsers turn into a click on the form's first button.
+*
+* @category Internal
+*/
+function isTextInputActive() {
+	let isActive = false;
+	walkActiveElement(({ element }) => {
+		isActive = isInputLikeElement(element);
+		return isActive;
+	});
+	return isActive;
+}
+/**
+* Determines if a mouse event landed on a scrollbar rather than on element content. Scrollbar
+* interactions fire mouse events on the scrolling element itself (or on `<html>` for the page
+* scrollbar), so an outside-click check would otherwise treat dragging a scrollbar as a click away
+* from the popover and dismiss it mid-drag.
+*
+* @category Internal
+*/
+function isMouseEventOnScrollbar(event) {
+	const target = event.composedPath()[0];
+	if (!(target instanceof Element) || globalThis.getComputedStyle(target).display === "inline") return false;
+	const rect = target.getBoundingClientRect();
+	/**
+	* `clientLeft` and `clientTop` are the border widths, which also include the scrollbar itself
+	* when it's rendered on the leading edge (RTL layouts).
+	*/
+	const clientLeft = rect.left + target.clientLeft;
+	const clientTop = rect.top + target.clientTop;
+	const outsideHorizontally = event.clientX < clientLeft || event.clientX >= clientLeft + target.clientWidth;
+	const outsideVertically = event.clientY < clientTop || event.clientY >= clientTop + target.clientHeight;
+	return outsideHorizontally && target.scrollHeight > target.clientHeight || outsideVertically && target.scrollWidth > target.clientWidth;
+}
+function getHoverAreaAboveOrBelow({ anchorRect, popoverRect }) {
+	const isPopoverAbove = popoverRect.top + popoverRect.bottom < anchorRect.top + anchorRect.bottom;
+	const popoverFarY = isPopoverAbove ? popoverRect.top : popoverRect.bottom;
+	const popoverNearY = isPopoverAbove ? popoverRect.bottom : popoverRect.top;
+	const anchorNearY = isPopoverAbove ? anchorRect.top : anchorRect.bottom;
+	const anchorFarY = isPopoverAbove ? anchorRect.bottom : anchorRect.top;
+	return [
+		{
+			x: popoverRect.left,
+			y: popoverFarY
+		},
+		{
+			x: popoverRect.right,
+			y: popoverFarY
+		},
+		{
+			x: popoverRect.right,
+			y: popoverNearY
+		},
+		{
+			x: anchorRect.right,
+			y: anchorNearY
+		},
+		{
+			x: anchorRect.right,
+			y: anchorFarY
+		},
+		{
+			x: anchorRect.left,
+			y: anchorFarY
+		},
+		{
+			x: anchorRect.left,
+			y: anchorNearY
+		},
+		{
+			x: popoverRect.left,
+			y: popoverNearY
+		}
+	];
+}
+function transposeRect({ top, right, bottom, left }) {
+	return {
+		top: left,
+		right: bottom,
+		bottom: right,
+		left: top
+	};
+}
+/**
+* The corners, in winding order, of the area that keeps a hover popover open: the popover, the
+* anchor, and the cone from the popover's edge facing the anchor to the anchor's edge facing the
+* popover.
+*
+* @category Internal
+*/
+function getPopoverHoverArea({ anchorRect, popoverRect }) {
+	return Math.max(popoverRect.left - anchorRect.right, anchorRect.left - popoverRect.right) > Math.max(popoverRect.top - anchorRect.bottom, anchorRect.top - popoverRect.bottom) ? getHoverAreaAboveOrBelow({
+		anchorRect: transposeRect(anchorRect),
+		popoverRect: transposeRect(popoverRect)
+	}).map(({ x, y }) => {
+		return {
+			x: y,
+			y: x
+		};
+	}) : getHoverAreaAboveOrBelow({
+		anchorRect,
+		popoverRect
+	});
+}
+/**
+* Whether `point` is inside {@link getPopoverHoverArea}.
+*
+* @category Internal
+*/
+function isPointInPopoverHoverArea({ point, ...rects }) {
+	const corners = getPopoverHoverArea(rects);
+	/** Ray casting: count the edges that a ray going right from `point` crosses. */
+	return corners.reduce((isInside, corner, index) => {
+		const previous = assertWrap.isDefined(corners.at(index - 1));
+		return corner.y > point.y !== previous.y > point.y && point.x < (previous.x - corner.x) * (point.y - corner.y) / (previous.y - corner.y) + corner.x ? !isInside : isInside;
+	}, false);
+}
+/**
+* The interaction on the anchor element that shows and hides a popover.
+*
+* @category Popover
+*/
+var PopoverTrigger = /* @__PURE__ */ function(PopoverTrigger) {
+	/**
+	* Shows the popover shortly after the anchor is hovered or focused and hides it when the anchor
+	* is no longer hovered or focused. An open popover stays open while the pointer moves from the
+	* anchor onto it (through the area between them) and while the pointer is over it.
+	*/
+	PopoverTrigger["Hover"] = "hover";
+	/** Toggles the popover when the anchor is clicked. An arrow key opens it. */
+	PopoverTrigger["Click"] = "click";
+	/**
+	* Toggles the popover as soon as the mouse is pressed on the anchor, so it can be dragged over
+	* the popover's contents and released on one of them. Keyboard clicks and arrow keys also
+	* work.
+	*/
+	PopoverTrigger["Mousedown"] = "mousedown";
+	/**
+	* Toggles the popover the way a native context menu opens: on a right mousedown, a ctrl+left
+	* mousedown, or a touch held still on the anchor. The Menu key and Shift+F10 open it. The
+	* browser's own context menu is suppressed. A left click on the anchor while the popover is
+	* open closes it without reaching the anchor's contents. Otherwise, left clicks and taps are
+	* left to the anchor's contents.
+	*/
+	PopoverTrigger["ContextMenu"] = "context-menu";
+	return PopoverTrigger;
+}({});
+var defaultDelays = { ["hover"]: { milliseconds: 300 } };
+function listenToAnchor(anchor, eventName, listener) {
+	return listenTo(anchor, eventName, (event) => {
+		listener(event);
+	});
+}
+/**
+* How long a touch must be held on a {@link PopoverTrigger.ContextMenu} anchor to open it.
+*
+* @category Internal
+*/
+var popoverLongPressDuration = { milliseconds: 500 };
+/**
+* Set on a {@link PopoverTrigger.ContextMenu} anchor while a touch is held on it, until the hold
+* opens the popover or is abandoned. Style it to show that the hold is working. It is removed right
+* before the popover opens, so make leaving the style instant: otherwise the popover is positioned
+* against the anchor while it is still changing back.
+*
+* @category Internal
+*/
+var popoverLongPressAttribute = "data-popover-long-press";
+/**
+* Set this attribute on an element inside an open popover to keep the arrow, Enter, and Space keys
+* pressed within it from navigating the popover's menu items.
+*
+* @category Internal
+*/
+var popoverSkipNavAttribute = "data-popover-skip-nav";
+/** How far, in pixels, a touch can drift before it stops counting as a long press. */
+var longPressMaxDistance = 10;
+var anchorListeners = {
+	["hover"](popoverManager, anchor) {
+		return [
+			listenToAnchor(anchor, "mouseenter", () => {
+				popoverManager.scheduleShow();
+			}),
+			listenToAnchor(anchor, "focusin", () => {
+				popoverManager.scheduleShow();
+			}),
+			listenToAnchor(anchor, "mouseleave", (event) => {
+				popoverManager.hideOnHoverExit(event);
+			}),
+			listenToAnchor(anchor, "focusout", () => {
+				/** Clicking text in the popover to select it moves focus off the anchor. */
+				if (!popoverManager.isHovered()) popoverManager.hide();
+			})
+		];
+	},
+	["click"](popoverManager, anchor) {
+		return [listenToAnchor(anchor, "click", (event) => {
+			if (event.detail !== 0 || !isTextInputActive()) popoverManager.toggle();
+		}), listenToAnchor(anchor, "keydown", (event) => {
+			popoverManager.openOnArrow(event);
+		})];
+	},
+	["mousedown"](popoverManager, anchor) {
+		return [
+			listenToAnchor(anchor, "mousedown", (event) => {
+				if (event.button === 0 && !isMouseEventOnScrollbar(event)) {
+					const target = event.composedPath()[0];
+					if (!(target instanceof Element && isInputLikeElement(target))) {
+						/**
+						* Without this, WebKit scrolls the anchor's scroll containers when the
+						* pointer is dragged past their edges on the way to a popover item.
+						*/
+						event.preventDefault();
+						/** Preventing the default also prevents the focus that mousedown gives. */
+						event.composedPath().find((eventTarget) => {
+							return eventTarget instanceof HTMLElement && eventTarget.tabIndex >= 0;
+						})?.focus({
+							preventScroll: true,
+							/** Otherwise a mouse click shows the keyboard focus ring. */
+							focusVisible: false
+						});
+					}
+					popoverManager.toggle();
+				}
+			}),
+			listenToAnchor(anchor, "click", (event) => {
+				/** Mouse clicks were already handled by the mousedown. */
+				if (event.detail === 0 && !isTextInputActive()) popoverManager.toggle();
+			}),
+			listenToAnchor(anchor, "keydown", (event) => {
+				popoverManager.openOnArrow(event);
+			})
+		];
+	},
+	["context-menu"](popoverManager, anchor) {
+		/**
+		* Set by a press that toggled the popover, so the click some browsers still fire for it
+		* (Firefox for a ctrl+click, mobile browsers after a long press) doesn't also activate the
+		* anchor's contents. Reset by the next press because browsers that skip that click would
+		* otherwise leave it set for a later, real click.
+		*/
+		let isClickSuppressed = false;
+		let longPress;
+		function cancelLongPress() {
+			clearTimeout(longPress?.timeout);
+			longPress = void 0;
+			anchor.removeAttribute(popoverLongPressAttribute);
+		}
+		/**
+		* Aborts the listeners that swallow the mouse events a long press's release still fires.
+		* Without them, Android and iOS send the release's mouseup and click to whatever the finger
+		* lifts over, which is now the popover, so it picks a menu item.
+		*/
+		let releaseSwallower;
+		function stopSwallowingRelease() {
+			releaseSwallower?.abort();
+			releaseSwallower = void 0;
+		}
+		function swallowRelease() {
+			stopSwallowingRelease();
+			const controller = new AbortController();
+			releaseSwallower = controller;
+			function swallow(event) {
+				event.stopImmediatePropagation();
+				event.preventDefault();
+				if (event.type === "click") stopSwallowingRelease();
+			}
+			[
+				"mousedown",
+				"mouseup",
+				"click"
+			].forEach((eventName) => {
+				globalThis.addEventListener(eventName, swallow, {
+					capture: true,
+					signal: controller.signal
+				});
+			});
+			/** A browser that skips the release's click must not swallow the next real press. */
+			globalThis.addEventListener("pointerdown", stopSwallowingRelease, {
+				capture: true,
+				signal: controller.signal
+			});
+		}
+		return [
+			stopSwallowingRelease,
+			listenToAnchor(anchor, "pointerdown", (event) => {
+				isClickSuppressed = false;
+				cancelLongPress();
+				if (event.pointerType !== "touch") return;
+				longPress = {
+					pointerId: event.pointerId,
+					start: {
+						x: event.clientX,
+						y: event.clientY
+					},
+					timeout: setTimeout(() => {
+						cancelLongPress();
+						swallowRelease();
+						popoverManager.toggle();
+					}, popoverLongPressDuration.milliseconds)
+				};
+				anchor.setAttribute(popoverLongPressAttribute, "");
+			}),
+			listenToAnchor(anchor, "pointermove", (event) => {
+				if (longPress && event.pointerId === longPress.pointerId && Math.hypot(event.clientX - longPress.start.x, event.clientY - longPress.start.y) > longPressMaxDistance) cancelLongPress();
+			}),
+			listenToAnchor(anchor, "pointerup", cancelLongPress),
+			listenToAnchor(anchor, "pointercancel", cancelLongPress),
+			listenToAnchor(anchor, "mousedown", (event) => {
+				if (event.button === 2 || event.button === 0 && event.ctrlKey) {
+					isClickSuppressed = true;
+					popoverManager.toggle();
+				} else if (event.button === 0 && popoverManager.isOpen()) {
+					isClickSuppressed = true;
+					popoverManager.hide();
+				}
+			}),
+			listenToAnchor(anchor, "contextmenu", (event) => {
+				event.preventDefault();
+			}),
+			listenTo(anchor, "click", (event) => {
+				if (isClickSuppressed) {
+					isClickSuppressed = false;
+					event.stopPropagation();
+					event.preventDefault();
+				}
+			}, { 
+			/** So it runs before the listeners on the anchor's contents. */
+capture: true }),
+			listenToAnchor(anchor, "keydown", (event) => {
+				if (event.code === "ContextMenu" || event.shiftKey && event.code === "F10") {
+					event.preventDefault();
+					popoverManager.scheduleShow();
+				}
+			})
+		];
+	}
+};
+/**
+* Opens and closes a single `popover` element that is anchored to another element: it opens the
+* popover in response to the anchor's interactions (see {@link PopoverTrigger}) and closes it on
+* Escape, an outside mousedown, or the page going inactive. Style the popover with
+* `createAnchoredPopoverStyles`.
+*
+* @category Popover
+*/
+var PopoverManager = class {
+	navController;
+	anchor;
+	options;
+	/** The most recently opened popover. */
+	popover;
+	showTimeout;
+	/** Closes the popover after `options.timeout`. */
+	hideTimeout;
+	/** Removes the listeners for the current anchor and `trigger`. */
+	removeAnchorListeners;
+	/** Removes the global listeners attached while the popover is open. */
+	removeOpenListeners;
+	/** Removes the pointer listener attached by {@link PopoverManager.hideOnHoverExit}. */
+	removeHoverListener;
+	constructor(navController) {
+		this.navController = navController;
+	}
+	/** Whether the popover is open. */
+	isOpen() {
+		return !!this.popover?.matches(":popover-open");
+	}
+	/** Call this each time the anchor or options might have changed. The `popover` directive does. */
+	update(anchor, options) {
+		const previousTrigger = this.options?.trigger;
+		this.options = options;
+		if (anchor === this.anchor && options.trigger === previousTrigger) return;
+		this.removeAnchorListeners?.();
+		this.anchor = anchor;
+		const removeListeners = check.isBoolean(options.trigger) ? [] : anchorListeners[options.trigger](this, anchor);
+		this.removeAnchorListeners = () => {
+			removeListeners.forEach((removeListener) => removeListener());
+		};
+		this.applyForcedState();
+	}
+	/** Opens or closes the popover when `trigger` is `true` or `false`. */
+	applyForcedState() {
+		if (this.options?.trigger === true)
+ /**
+		* Deferred because on first render lit updates directives before inserting the template
+		* into the document, and a disconnected popover cannot open.
+		*/
+		queueMicrotask(() => {
+			if (this.options?.trigger === true) this.scheduleShow();
+		});
+		else if (this.options?.trigger === false) this.close();
+	}
+	/** Opens the popover right away. */
+	show() {
+		clearTimeout(this.showTimeout);
+		this.showTimeout = void 0;
+		if (!this.anchor || !this.options || this.isOpen()) return;
+		this.popover = this.options.getPopover();
+		this.popover.showPopover({ source: this.anchor });
+		this.removeOpenListeners = this.attachOpenListeners();
+		if (this.options.timeout) this.hideTimeout = setTimeout(() => {
+			this.hide();
+		}, convertDuration(this.options.timeout, { milliseconds: true }).milliseconds);
+	}
+	/** Closes the popover, unless `trigger` forces it open, and cancels a scheduled show. */
+	hide() {
+		if (this.options?.trigger !== true) this.close();
+	}
+	/**
+	* Whether the pointer is over the anchor, or over the open popover or the area between them
+	* after leaving the anchor.
+	*/
+	isHovered() {
+		return !!this.removeHoverListener || !!this.anchor?.matches(":hover");
+	}
+	/**
+	* Call this when the pointer leaves the anchor. Hides the popover once the pointer is outside
+	* of the anchor, the popover, and the area between them, so the pointer can travel to the
+	* popover without closing it.
+	*/
+	hideOnHoverExit(event) {
+		if (!this.isOpen() || this.options?.closeOnAnchorLeave || !this.isInHoverArea(event)) {
+			this.hide();
+			return;
+		}
+		this.removeHoverListener ||= listenToGlobal("mousemove", (moveEvent) => {
+			if (!this.isInHoverArea(moveEvent)) {
+				this.removeHoverListener?.();
+				this.removeHoverListener = void 0;
+				this.hide();
+			}
+		}, {
+			capture: true,
+			passive: true
+		});
+	}
+	/** Opens the popover after `options.delay`. */
+	scheduleShow() {
+		if (this.showTimeout || this.isOpen() || !this.options) return;
+		const rawDelay = this.options.delay || (check.isBoolean(this.options.trigger) ? {} : defaultDelays[this.options.trigger]);
+		const delay = rawDelay && convertDuration(rawDelay, { milliseconds: true });
+		if (delay && delay.milliseconds > 0) this.showTimeout = setTimeout(() => {
+			this.show();
+		}, delay.milliseconds);
+		else this.show();
+	}
+	/** Opens the popover, or closes it (and cancels a delayed open). */
+	toggle() {
+		if (this.isOpen() || this.showTimeout) this.hide();
+		else this.scheduleShow();
+	}
+	/** Opens a closed popover when an arrow key is pressed. */
+	openOnArrow(event) {
+		if (event.code.startsWith("Arrow")) this.scheduleShow();
+	}
+	/** Closes the popover and removes all listeners. */
+	destroy() {
+		this.removeAnchorListeners?.();
+		this.removeAnchorListeners = void 0;
+		this.anchor = void 0;
+		this.close();
+	}
+	/** Closes the popover even when `trigger` forces it open. */
+	close() {
+		clearTimeout(this.showTimeout);
+		this.showTimeout = void 0;
+		clearTimeout(this.hideTimeout);
+		this.hideTimeout = void 0;
+		this.removeOpenListeners?.();
+		this.removeOpenListeners = void 0;
+		this.removeHoverListener?.();
+		this.removeHoverListener = void 0;
+		if (this.isOpen()) this.popover?.hidePopover();
+	}
+	/** Whether the pointer is inside {@link getPopoverHoverArea}. */
+	isInHoverArea(event) {
+		if (!this.anchor || !this.popover) return false;
+		return isPointInPopoverHoverArea({
+			point: {
+				x: event.clientX,
+				y: event.clientY
+			},
+			anchorRect: this.anchor.getBoundingClientRect(),
+			popoverRect: this.popover.getBoundingClientRect()
+		});
+	}
+	/** Attaches the global listeners that only matter while the popover is open. */
+	attachOpenListeners() {
+		const navController = this.navController;
+		const removeListeners = [
+			listenToGlobal("resize", () => {
+				this.popover?.classList.toggle(anchoredPopoverRetryClass);
+				/** `nearest` does not scroll at all when the anchor is already fully visible. */
+				this.anchor?.scrollIntoView({
+					block: "nearest",
+					inline: "nearest"
+				});
+			}, { passive: true }),
+			listenToGlobal("scroll", () => {
+				this.popover?.classList.toggle(anchoredPopoverRetryClass);
+			}, {
+				/** Scroll events do not bubble, so this catches scrolling in any element. */
+				capture: true,
+				passive: true
+			}),
+			listenToPageActivation(false, (isPageActive) => {
+				if (!isPageActive) this.hide();
+			}),
+			navController?.listen(NavActivateEvent, (event) => {
+				const target = event.composedPath()[0];
+				if (target instanceof Element && isInputLikeElement(target)) return;
+				if (event.detail.success) {
+					this.options?.onNavSelect?.(event.detail.coords);
+					navController.currentNavEntry?.entry.focus(true);
+					event.stopImmediatePropagation();
+					event.preventDefault();
+				}
+			}),
+			listenToGlobal(
+				/**
+				* Not `mousedown`: iOS Safari only fires mouse events for taps on elements it
+				* considers clickable, so a tap on plain content would leave the popover open.
+				*/
+				"pointerdown",
+				(event) => {
+					const path = event.composedPath();
+					if (this.anchor && path.includes(this.anchor) || this.popover && path.includes(this.popover) || isMouseEventOnScrollbar(event)) return;
+					this.hide();
+				},
+				{ passive: true }
+			),
+			listenToGlobal("keydown", (event) => {
+				const keyCode = event.code;
+				if (keyCode === "Escape") this.hide();
+				else if (navController && !event.composedPath().some((eventTarget) => {
+					return eventTarget instanceof Element && eventTarget.hasAttribute("data-popover-skip-nav");
+				})) {
+					const target = event.composedPath()[0];
+					if (target instanceof Element && isInputLikeElement(target)) return;
+					if (keyCode === "ArrowDown") {
+						event.stopImmediatePropagation();
+						event.preventDefault();
+						navController.navigate({
+							direction: NavDirection.Down,
+							allowWrapping: false
+						});
+					} else if (keyCode === "ArrowUp") {
+						event.stopImmediatePropagation();
+						event.preventDefault();
+						navController.navigate({
+							direction: NavDirection.Up,
+							allowWrapping: false
+						});
+					} else if (keyCode === "ArrowLeft") {
+						event.stopImmediatePropagation();
+						event.preventDefault();
+						navController.navigate({
+							direction: NavDirection.Left,
+							allowWrapping: false
+						});
+					} else if (keyCode === "ArrowRight") {
+						event.stopImmediatePropagation();
+						event.preventDefault();
+						navController.navigate({
+							direction: NavDirection.Right,
+							allowWrapping: false
+						});
+					} else if ((keyCode === "Enter" || keyCode === "Return" || keyCode === "Space") && navController.enterInto({ fallbackToActivate: true }).success) {
+						event.stopImmediatePropagation();
+						event.preventDefault();
+					}
+				}
+			})
+		].filter(check.isDefined);
+		return () => {
+			removeListeners.forEach((removeListener) => removeListener());
+		};
+	}
+};
+// ../vira/src/directives/tooltip.directive.ts
+var directiveName = "tooltip";
+/**
+* The directive class behind {@link tooltip}.
+*
+* @category Internal
+*/
+var TooltipDirective = class extends f$2 {
+	content;
+	allowMouseInteraction = false;
+	horizontal = false;
+	/** Only exists while the tooltip is shown. */
+	tooltipElement;
+	popoverManager = new PopoverManager();
+	constructor(partInfo) {
+		super(partInfo);
+		assertIsElementPartInfo(partInfo, directiveName);
+	}
+	/** Applies the latest directive arguments. */
+	update(partInfo, [content, options]) {
+		assertIsElementPartInfo(partInfo, directiveName);
+		const anchor = assertWrap.instanceOf(partInfo.element, HTMLElement);
+		this.content = content;
+		this.allowMouseInteraction = !!options?.allowMouseInteraction;
+		this.horizontal = !!options?.horizontal;
+		if (this.tooltipElement) {
+			this.tooltipElement.assignInputs({
+				anchor,
+				allowMouseInteraction: this.allowMouseInteraction,
+				horizontal: this.horizontal
+			});
+			D(content, this.tooltipElement);
+		}
+		this.popoverManager.update(anchor, {
+			trigger: options?.trigger ?? PopoverTrigger.Hover,
+			delay: options?.delay,
+			timeout: options?.timeout,
+			closeOnAnchorLeave: !this.allowMouseInteraction,
+			getPopover: () => this.createTooltipElement(anchor)
+		});
+		return this.render(content, options);
+	}
+	/** Creates a new {@link ViraTooltip} after `anchor`, replacing any previous one. */
+	createTooltipElement(anchor) {
+		this.tooltipElement?.remove();
+		const tooltipElement = assertWrap.instanceOf(document.createElement(ViraTooltip.tagName), ViraTooltip);
+		this.tooltipElement = tooltipElement;
+		listenTo(tooltipElement, "toggle", () => {
+			if (!tooltipElement.matches(":popover-open")) {
+				tooltipElement.remove();
+				if (this.tooltipElement === tooltipElement) this.tooltipElement = void 0;
+			}
+		});
+		this.tooltipElement.assignInputs({
+			anchor,
+			allowMouseInteraction: this.allowMouseInteraction,
+			horizontal: this.horizontal
+		});
+		this.tooltipElement.popover = "manual";
+		this.tooltipElement.role = "tooltip";
+		/**
+		* Keeps the tooltip rendered when the anchor is slotted into a named slot, where an
+		* unassigned sibling would not be rendered at all.
+		*/
+		this.tooltipElement.slot = anchor.slot;
+		/** Rendered into light DOM so that the anchor's shadow root styles the contents. */
+		D(this.content, this.tooltipElement);
+		anchor.after(this.tooltipElement);
+		return this.tooltipElement;
+	}
+	/** Renders nothing, this directive only attaches behavior to its element. */
+	render(content, options) {}
+	disconnected() {
+		this.popoverManager.close();
+	}
+	/** Re-opens a popover that `trigger` forces open. */
+	reconnected() {
+		this.popoverManager.applyForcedState();
+	}
+};
+/**
+* Shows a {@link ViraTooltip} with the given contents while the element that this directive is
+* attached to is hovered or focused, or as `options.trigger` describes. The tooltip is centered
+* above the element when it fits, otherwise it is aligned to the element's left or right edge, and
+* it flips below the element when there's no room above. With `options.horizontal`, the same logic
+* places it to the element's right, then its left. The tooltip is inserted right after the element,
+* so styles from the element's shadow root apply to template contents.
+*
+* @category Popover
+* @category Directives
+* @example
+*
+* ```ts
+* import {html} from 'element-vir';
+* import {tooltip} from 'vira';
+*
+* html`
+*     <button ${tooltip('Mark as resolved')}>Resolve</button>
+* `;
+* ```
+*/
+var tooltip = e$5(TooltipDirective);
 // ../../node_modules/@electrovir/color/dist/data/color-class/color-formats.js
 /**
 * Color formats supported by culori conversions.
@@ -13776,6 +18470,33 @@ function getColorSyntaxFromCssString(cssString) {
 	else if (cssString.startsWith("#")) return ColorSyntaxName.hexString;
 	else return ColorSyntaxName.name;
 }
+// ../vira/src/styles/native-styles.ts
+/**
+* A chunk of CSS that succinctly removes all padding and margin from an element.
+*
+* @category Styles
+*/
+var noNativeSpacing = css`
+    padding: 0;
+    margin: 0;
+`;
+/**
+* A chunk of CSS that succinctly removes all default built-in form element styles. This is
+* particularly useful for `<button>` elements.
+*
+* @category Styles
+*/
+var noNativeFormStyles = css`
+    ${noNativeSpacing};
+    background: none;
+    border: none;
+    font: inherit;
+    line-height: inherit;
+    color: inherit;
+    text-transform: inherit;
+    text-decoration: inherit;
+    -webkit-tap-highlight-color: transparent;
+`;
 // ../../node_modules/color-name/index.js
 var colors = {
 	aliceblue: [
@@ -14521,49 +19242,6 @@ var colors = {
 };
 for (const key in colors) Object.freeze(colors[key]);
 var color_name_default = Object.freeze(colors);
-// ../../node_modules/@electrovir/color/dist/data/color-class/color-name-length.js
-/**
-* The longest CSS color name. Used for color name padding calculations.
-*
-* @category Internal
-*/
-var longestColorName = Object.keys(color_name_default).reduce((longest, current) => {
-	if (current.length > longest.length) return current;
-	else return longest;
-});
-/**
-* All CSS color names with identical value matches to other CSS color names. Used for color name
-* padding calculations.
-*
-* @category Internal
-*/
-var identicalColorNames = filterObject(mapObjectValues(color_name_default, (colorName, rgbValues) => {
-	return filterMap(Object.entries(color_name_default), ([colorName]) => colorName, (innerColorName, [, innerRgbValues]) => {
-		if (innerColorName === colorName) return false;
-		return check.deepEquals(innerRgbValues, rgbValues);
-	});
-}), (colorName, matches) => !!matches.length);
-/**
-* The longest collection of CSS color names with identical values. Used for color name padding
-* calculations.
-*
-* @category Internal
-*/
-var longestIdenticalColorNames = Object.entries(identicalColorNames).reduce((longest, current) => {
-	const longestString = [longest[0], ...longest[1]].join(", ");
-	if ([current[0], ...current[1]].join(", ").length > longestString.length) return current;
-	else return longest;
-}).reduce((combined, current) => {
-	if (check.isArray(current)) return [...combined, ...current];
-	else return [...combined, current];
-}, []);
-/**
-* The maximum length that a single-value collection of matching CSS color names can be (when joined
-* with `', '`). Used for color name padding calculations.
-*
-* @category Internal
-*/
-var maxColorNameLength = Math.max(longestColorName.length, longestIdenticalColorNames.length + (longestIdenticalColorNames.length - 1) * 2);
 // ../../node_modules/culori/src/rgb/parseNumber.js
 var parseNumber = (color, len) => {
 	if (typeof color !== "number") return;
@@ -17576,6 +22254,49 @@ useMode(definition$3);
 useMode(definition$2);
 useMode(definition$1);
 useMode(definition);
+// ../../node_modules/@electrovir/color/dist/data/color-class/color-name-length.js
+/**
+* The longest CSS color name. Used for color name padding calculations.
+*
+* @category Internal
+*/
+var longestColorName = Object.keys(color_name_default).reduce((longest, current) => {
+	if (current.length > longest.length) return current;
+	else return longest;
+});
+/**
+* All CSS color names with identical value matches to other CSS color names. Used for color name
+* padding calculations.
+*
+* @category Internal
+*/
+var identicalColorNames = filterObject(mapObjectValues(color_name_default, (colorName, rgbValues) => {
+	return filterMap(Object.entries(color_name_default), ([colorName]) => colorName, (innerColorName, [, innerRgbValues]) => {
+		if (innerColorName === colorName) return false;
+		return check.deepEquals(innerRgbValues, rgbValues);
+	});
+}), (colorName, matches) => !!matches.length);
+/**
+* The longest collection of CSS color names with identical values. Used for color name padding
+* calculations.
+*
+* @category Internal
+*/
+var longestIdenticalColorNames = Object.entries(identicalColorNames).reduce((longest, current) => {
+	const longestString = [longest[0], ...longest[1]].join(", ");
+	if ([current[0], ...current[1]].join(", ").length > longestString.length) return current;
+	else return longest;
+}).reduce((combined, current) => {
+	if (check.isArray(current)) return [...combined, ...current];
+	else return [...combined, current];
+}, []);
+/**
+* The maximum length that a single-value collection of matching CSS color names can be (when joined
+* with `', '`). Used for color name padding calculations.
+*
+* @category Internal
+*/
+var maxColorNameLength = Math.max(longestColorName.length, longestIdenticalColorNames.length + (longestIdenticalColorNames.length - 1) * 2);
 // ../../node_modules/@electrovir/color/dist/data/color-class/color.js
 var distanceRgb = differenceEuclidean("rgb");
 /**
@@ -17859,5922 +22580,6 @@ function findMatchingColorNames(rgb) {
 		]);
 	});
 }
-// ../../node_modules/@electrovir/color/dist/data/color-css.js
-/**
-* Creates foreground and background CSS code. The foreground color is applied to the CSS `color`
-* property and the background color is applied to the CSS `background-color` property.
-*
-* @category Color Theme
-*/
-function colorCss(color) {
-	return css`
-        color: ${color.foreground.value};
-        background-color: ${color.background.value};
-    `;
-}
-// ../../node_modules/colorparsley/src/colorparsley.js
-/** @preserve
-/////    CoLoR PaRsLeY  a simple set of color parsing thingies!
-/////           Beta 0.1.8   Revision date: June 04, 2022
-/////
-/////    Functions to parse color values and return array
-/////    Copyright (c) 2019-2022 by Andrew Somers. All Rights Reserved.
-/////    LICENSE: AGPL 3
-/////    CONTACT: Please use the ISSUES or DISCUSSIONS tab at:
-/////    https://github.com/Myndex/colorparsley/
-/////
-///////////////////////////////////////////////////////////////////////////////
-/////
-/////    IMPORT:
-/////    import { colorParsley } from 'colorparsley';
-/////
-/////    let rgbaArray = colorParsley('#abcdef');
-/////
-/////    Output as array:  [r,g,b,a,isValid,colorspace]
-/////    Example: [123,123,123,1.0,true,'sRGB']
-// */
-function colorParsley(colorIn) {
-	if (typeof colorIn === "string") return parseString(colorIn);
-	else if (typeof colorIn === "number") return [
-		(colorIn & 0xff0000) >> 16,
-		(colorIn & 65280) >> 8,
-		colorIn & 255,
-		1,
-		true,
-		"unknown"
-	];
-	else if (typeof colorIn === "object") {
-		if (Array.isArray(colorIn)) return colorIn;
-		else if (!isNaN(colorIn.r) || !isNaN(colorIn.red)) {
-			let objArray = [
-				0,
-				0,
-				0,
-				0,
-				false,
-				"unknown"
-			];
-			objArray[0] = colorIn.r ? colorIn.r : colorIn.red ? colorIn.red : false;
-			objArray[1] = colorIn.g ? colorIn.g : colorIn.green ? colorIn.green : false;
-			objArray[2] = colorIn.b ? colorIn.b : colorIn.blue ? colorIn.blue : false;
-			objArray[3] = colorIn.a ? colorIn.a : colorIn.alpha ? colorIn.alpha : 1;
-			objArray[4] = objArray[0] && objArray[1] && objArray[2] ? true : false;
-			objArray[5] = colorIn.space ? colorIn.space : colorIn.colorSpace ? colorIn.colorSpace : colorIn.colorspace ? colorIn.colorspace : "unknown";
-			return objArray;
-		}
-	}
-	console.log("colorParsley error: invalid input");
-	return [
-		0,
-		0,
-		0,
-		0,
-		false,
-		"inputError"
-	];
-}
-function parseString(colorString = "#abcdef") {
-	colorString = colorString.replace(/[^\w,.#%()\/ -]/g, "");
-	colorString = colorString.toLowerCase();
-	let isValid = false;
-	let retArray = [
-		0,
-		0,
-		0,
-		0,
-		isValid,
-		"sRGB"
-	];
-	if (colorString.match(/^(?:(?!rgb|l.h|hs|col|\d|#).{0,4})(?=[g-z])/)) {
-		let namedColors = {
-			gray0: "000000",
-			gray1: "111111",
-			gray2: "222222",
-			gray3: "333333",
-			gray4: "444444",
-			gray5: "555555",
-			gray6: "666666",
-			gray7: "777777",
-			gray8: "888888",
-			gray9: "999999",
-			graya: "aaaaaa",
-			grayb: "bbbbbb",
-			grayc: "cccccc",
-			grayd: "dddddd",
-			graye: "eeeeee",
-			grayf: "ffffff",
-			midgray: "a0a0a0",
-			grey0: "000000",
-			grey1: "111111",
-			grey2: "222222",
-			grey3: "333333",
-			grey4: "444444",
-			grey5: "555555",
-			grey6: "666666",
-			grey7: "777777",
-			grey8: "888888",
-			grey9: "999999",
-			greya: "aaaaaa",
-			greyb: "bbbbbb",
-			greyc: "cccccc",
-			greyd: "dddddd",
-			greye: "eeeeee",
-			greyf: "ffffff",
-			midgrey: "a0a0a0",
-			aliceblue: "f0f8ff",
-			antiquewhite: "faebd7",
-			aqua: "00ffff",
-			aquamarine: "7fffd4",
-			azure: "f0ffff",
-			beige: "f5f5dc",
-			bisque: "ffe4c4",
-			black: "000000",
-			blanchedalmond: "ffebcd",
-			blue: "0000ff",
-			blueviolet: "8a2be2",
-			brown: "a52a2a",
-			burlywood: "deb887",
-			cadetblue: "5f9ea0",
-			chartreuse: "7fff00",
-			chocolate: "d2691e",
-			coral: "ff7f50",
-			cornflowerblue: "6495ed",
-			cornsilk: "fff8dc",
-			crimson: "dc143c",
-			cyan: "00ffff",
-			darkblue: "00008b",
-			darkcyan: "008b8b",
-			darkgoldenrod: "b8860b",
-			darkgray: "a9a9a9",
-			darkgreen: "006400",
-			darkgrey: "a9a9a9",
-			darkkhaki: "bdb76b",
-			darkmagenta: "8b008b",
-			darkolivegreen: "556b2f",
-			darkorange: "ff8c00",
-			darkorchid: "9932cc",
-			darkred: "8b0000",
-			darksalmon: "e9967a",
-			darkseagreen: "8fbc8f",
-			darkslateblue: "483d8b",
-			darkslategray: "2f4f4f",
-			darkslategrey: "2f4f4f",
-			darkturquoise: "00ced1",
-			darkviolet: "9400d3",
-			deeppink: "ff1493",
-			deepskyblue: "00bfff",
-			dimgray: "696969",
-			dimgrey: "696969",
-			dodgerblue: "1e90ff",
-			firebrick: "b22222",
-			floralwhite: "fffaf0",
-			forestgreen: "228b22",
-			fuchsia: "ff00ff",
-			gainsboro: "dcdcdc",
-			ghostwhite: "f8f8ff",
-			gold: "ffd700",
-			goldenrod: "daa520",
-			gray: "808080",
-			green: "008000",
-			greenyellow: "adff2f",
-			grey: "808080",
-			honeydew: "f0fff0",
-			hotpink: "ff69b4",
-			indianred: "cd5c5c",
-			indigo: "4b0082",
-			ivory: "fffff0",
-			khaki: "f0e68c",
-			lavender: "e6e6fa",
-			lavenderblush: "fff0f5",
-			lawngreen: "7cfc00",
-			lemonchiffon: "fffacd",
-			lightblue: "add8e6",
-			lightcoral: "f08080",
-			lightcyan: "e0ffff",
-			lightgoldenrodyellow: "fafad2",
-			lightgray: "d3d3d3",
-			lightgreen: "90ee90",
-			lightgrey: "d3d3d3",
-			lightpink: "ffb6c1",
-			lightsalmon: "ffa07a",
-			lightseagreen: "20b2aa",
-			lightskyblue: "87cefa",
-			lightslategray: "778899",
-			lightslategrey: "778899",
-			lightsteelblue: "b0c4de",
-			lightyellow: "ffffe0",
-			lime: "00ff00",
-			limegreen: "32cd32",
-			linen: "faf0e6",
-			magenta: "ff00ff",
-			maroon: "800000",
-			mediumaquamarine: "66cdaa",
-			mediumblue: "0000cd",
-			mediumorchid: "ba55d3",
-			mediumpurple: "9370db",
-			mediumseagreen: "3cb371",
-			mediumslateblue: "7b68ee",
-			mediumspringgreen: "00fa9a",
-			mediumturquoise: "48d1cc",
-			mediumvioletred: "c71585",
-			midnightblue: "191970",
-			mintcream: "f5fffa",
-			mistyrose: "ffe4e1",
-			moccasin: "ffe4b5",
-			navajowhite: "ffdead",
-			navy: "000080",
-			oldlace: "fdf5e6",
-			olive: "808000",
-			olivedrab: "6b8e23",
-			orange: "ffa500",
-			orangered: "ff4500",
-			orchid: "da70d6",
-			palegoldenrod: "eee8aa",
-			palegreen: "98fb98",
-			paleturquoise: "afeeee",
-			palevioletred: "db7093",
-			papayawhip: "ffefd5",
-			peachpuff: "ffdab9",
-			peru: "cd853f",
-			pink: "ffc0cb",
-			plum: "dda0dd",
-			powderblue: "b0e0e6",
-			purple: "800080",
-			rebeccapurple: "663399",
-			red: "ff0000",
-			rosybrown: "bc8f8f",
-			royalblue: "4169e1",
-			saddlebrown: "8b4513",
-			salmon: "fa8072",
-			sandybrown: "f4a460",
-			seagreen: "2e8b57",
-			seashell: "fff5ee",
-			sienna: "a0522d",
-			silver: "c0c0c0",
-			skyblue: "87ceeb",
-			slateblue: "6a5acd",
-			slategray: "708090",
-			slategrey: "708090",
-			snow: "fffafa",
-			springgreen: "00ff7f",
-			steelblue: "4682b4",
-			tan: "d2b48c",
-			teal: "008080",
-			thistle: "d8bfd8",
-			tomato: "ff6347",
-			turquoise: "40e0d0",
-			violet: "ee82ee",
-			wheat: "f5deb3",
-			white: "ffffff",
-			whitesmoke: "f5f5f5",
-			yellow: "ffff00",
-			yellowgreen: "9acd32"
-		};
-		for (let key in namedColors) if (colorString == key) {
-			let hexRex = {
-				rex: /^([\da-f]{2})([\da-f]{2})([\da-f]{2})$/,
-				sprig: function(slices) {
-					for (let i = 0; i < 3; i++) retArray[i] = parseInt(slices[i + 1], 16);
-					retArray[3] = 1;
-					return true;
-				}
-			};
-			let hexProc = hexRex.rex.exec(namedColors[key]);
-			retArray[4] = isValid = hexRex.sprig(hexProc);
-			return retArray;
-		}
-	}
-	let colorRex = {
-		rex: /(?:^(?:#|0x|)(?:(?:([\da-f])([\da-f])([\da-f])([\da-f])?)(?!\S)|(?:([\da-f]{2})(?:([\da-f]{2})([\da-f]{2})([\da-f]{2})?)?))|(?:(?:^(?:rgba?|)\(? ?(?:(?:(?:(255|(?:25[0-4]|2[0-4]\d|1?\d{1,2})(?:\.\d{1,24})?)))(?:,[^\S]*$|(?:(?:, ?| )(255|(?:25[0-4]|2[0-4]\d|1?\d{1,2})(?:\.\d{1,24})?)(?:, ?| )(255|(?:25[0-4]|2[0-4]\d|1?\d{1,2})(?:\.\d{1,24})?)))|(100%|\d{1,2}(?:\.\d{1,24})?%)(?:,?[^\S]*$|(?:(?:, ?| )(?:(100%|\d{1,2}(?:\.\d{1,24})?%)(?:, ?| )(100%|\d{1,2}(?:\.\d{1,24})?%)))))|^(?:color\((srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65) (?:(100%|\d{1,2}(?:\.\d{1,24})?%|[0 ]\.\d{1,24}|[01])) (?:(100%|\d{1,2}(?:\.\d{1,24})?%|[0 ]\.\d{1,24}|[01])) (?:(100%|\d{1,2}(?:\.\d{1,24})?%|[0 ]\.\d{1,24}|[01])))|^(?:((?:r(?!gb)|c(?!olor)|[abd-qs-z])[a-z]{2,5})\( ?((?:\d{0,3}\.|)\d{1,24}%?)(?:, ?| )((?:\d{0,3}\.|)\d{1,24}%?)(?:, ?| )((?:\d{0,3}\.|)\d{1,24}%?))))(?:(?:,| \/| ) ?(?:(100%|\d{1,2}(?:\.\d{1,24})?%|[0 ]\.\d{1,24}|[01])))?(?:\)| |))[^\S]*$/,
-		parsley: function(slices) {
-			let slicePos = 0;
-			let sliceLast = 0;
-			let base = 10;
-			let divisor = 100;
-			let convertPct = 2.55;
-			let alpha = "1";
-			if (slices[23]) {
-				alpha = slices[23];
-				delete slices[23];
-			}
-			retArray[3] = alpha.match(/%/g) ? parseFloat(alpha) / divisor : parseFloat(alpha);
-			for (let k = 1; k < slices.length; k++) if (slices[k]) {
-				slicePos = slicePos ? slicePos : k;
-				sliceLast = k;
-			}
-			switch (sliceLast) {
-				case 4:
-					base = 16;
-					divisor = 15;
-					retArray[3] = parseInt(slices[sliceLast], base) / divisor;
-				case 3:
-					base = 16;
-					for (let i = 0; i < 3; i++) retArray[i] = parseInt(slices[slicePos + i] + slices[slicePos + i], base);
-					break;
-				case 5: base = 16;
-				case 9:
-					retArray[0] = retArray[1] = retArray[2] = base == 10 ? parseFloat(slices[sliceLast]) : parseInt(slices[sliceLast], base);
-					break;
-				case 12:
-					retArray[0] = retArray[1] = retArray[2] = parseFloat(slices[sliceLast]) * convertPct;
-					break;
-				case 8:
-					base = 16;
-					divisor = 255;
-					retArray[3] = parseInt(slices[8], base) / divisor;
-				case 7: base = 16;
-				case 11:
-					for (let i = 0; i < 3; i++) retArray[i] = base == 10 ? parseFloat(slices[slicePos + i]) : parseInt(slices[slicePos + i], base);
-					break;
-				case 14:
-					for (let i = 0; i < 3; i++) retArray[i] = parseFloat(slices[slicePos + i]) * convertPct;
-					break;
-				case 18:
-					retArray[5] = slices[15];
-					for (let i = 0; i < 3; i++) {
-						slicePos++;
-						retArray[i] = slices[slicePos].match(/%/g) ? parseFloat(slices[slicePos]) * 2.55 : parseFloat(slices[slicePos]) * 255;
-					}
-					break;
-				case 22:
-					retArray[5] = slices[slicePos];
-					for (let i = 0; i < 3; i++) {
-						slicePos++;
-						retArray[i] = slices[slicePos] ? slices[slicePos].match(/%/g) ? parseFloat(slices[slicePos]) / divisor : parseFloat(slices[slicePos]) : 0;
-					}
-					if (retArray[5].match(/^(?:hsla?|hwba?)/i)) {
-						let sat, light, white, black, hwbFact;
-						let hue = retArray[0] % 360;
-						if (hue < 0) hue += 360;
-						if (retArray[5].match(/^hsla?/i)) {
-							sat = retArray[1];
-							light = retArray[2];
-							white = 0;
-							hwbFact = 1;
-						} else if (retArray[5].match(/^hwba?/i)) {
-							white = retArray[1];
-							black = retArray[2];
-							if (white + black >= 1) {
-								retArray[0] = retArray[1] = retArray[2] = white / (white + black);
-								retArray[5] = "sRGB";
-								break;
-							}
-							sat = 1;
-							light = .5;
-							hwbFact = 1 - white - black;
-						}
-						function f(n) {
-							let k = (n + hue / 30) % 12;
-							let a = sat * Math.min(light, 1 - light);
-							return light - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-						}
-						retArray[0] = Math.round(255 * (f(0) * hwbFact + white));
-						retArray[1] = Math.round(255 * (f(8) * hwbFact + white));
-						retArray[2] = Math.round(255 * (f(4) * hwbFact + white));
-						retArray[5] = "sRGB";
-					}
-			}
-			return true;
-		}
-	};
-	let slicesProc = colorRex.rex.exec(colorString);
-	if (slicesProc) {
-		retArray[4] = isValid = colorRex.parsley(slicesProc);
-		return retArray;
-	} else {
-		isValid = false;
-		console.log("colorParsley error: unable to parse string");
-		return [
-			0,
-			0,
-			0,
-			0,
-			isValid,
-			"parsleyError"
-		];
-	}
-}
-// ../../node_modules/apca-w3/src/apca-w3.js
-/** @preserve
-/////    SAPC APCA - Advanced Perceptual Contrast Algorithm
-/////           Beta 0.1.9 W3 • contrast function only
-/////           DIST: W3 • Revision date: July 3, 2022
-/////    Function to parse color values and determine Lc contrast
-/////    Copyright © 2019-2022 by Andrew Somers. All Rights Reserved.
-/////    LICENSE: W3 LICENSE
-/////    CONTACT: Please use the ISSUES or DISCUSSIONS tab at:
-/////    https://github.com/Myndex/SAPC-APCA/
-/////
-///////////////////////////////////////////////////////////////////////////////
-/////
-/////    MINIMAL IMPORTS:
-/////      import { APCAcontrast, sRGBtoY, displayP3toY,
-/////               calcAPCA, fontLookupAPCA } from 'apca-w3';
-/////      import { colorParsley } from 'colorparsley';
-/////
-/////    FORWARD CONTRAST USAGE:
-/////      Lc = APCAcontrast( sRGBtoY( TEXTcolor ) , sRGBtoY( BACKGNDcolor ) );
-/////    Where the colors are sent as an rgba array [255,255,255,1]
-/////
-/////    Retrieving an array of font sizes for the contrast:
-/////      fontArray = fontLookupAPCA(Lc);
-/////
-/////    Live Demonstrator at https://www.myndex.com/APCA/
-// */
-var SA98G = {
-	mainTRC: 2.4,
-	get mainTRCencode() {
-		return 1 / this.mainTRC;
-	},
-	sRco: .2126729,
-	sGco: .7151522,
-	sBco: .072175,
-	normBG: .56,
-	normTXT: .57,
-	revTXT: .62,
-	revBG: .65,
-	blkThrs: .022,
-	blkClmp: 1.414,
-	scaleBoW: 1.14,
-	scaleWoB: 1.14,
-	loBoWoffset: .027,
-	loWoBoffset: .027,
-	deltaYmin: 5e-4,
-	loClip: .1,
-	mFactor: 1.9468554433171,
-	get mFactInv() {
-		return 1 / this.mFactor;
-	},
-	mOffsetIn: .0387393816571401,
-	mExpAdj: .283343396420869,
-	get mExp() {
-		return this.mExpAdj / this.blkClmp;
-	},
-	mOffsetOut: .312865795870758
-};
-function APCAcontrast(txtY, bgY, places = -1) {
-	const icp = [0, 1.1];
-	if (isNaN(txtY) || isNaN(bgY) || Math.min(txtY, bgY) < icp[0] || Math.max(txtY, bgY) > icp[1]) return 0;
-	let SAPC = 0;
-	let outputContrast = 0;
-	let polCat = "BoW";
-	txtY = txtY > SA98G.blkThrs ? txtY : txtY + Math.pow(SA98G.blkThrs - txtY, SA98G.blkClmp);
-	bgY = bgY > SA98G.blkThrs ? bgY : bgY + Math.pow(SA98G.blkThrs - bgY, SA98G.blkClmp);
-	if (Math.abs(bgY - txtY) < SA98G.deltaYmin) return 0;
-	if (bgY > txtY) {
-		SAPC = (Math.pow(bgY, SA98G.normBG) - Math.pow(txtY, SA98G.normTXT)) * SA98G.scaleBoW;
-		outputContrast = SAPC < SA98G.loClip ? 0 : SAPC - SA98G.loBoWoffset;
-	} else {
-		polCat = "WoB";
-		SAPC = (Math.pow(bgY, SA98G.revBG) - Math.pow(txtY, SA98G.revTXT)) * SA98G.scaleWoB;
-		outputContrast = SAPC > -SA98G.loClip ? 0 : SAPC + SA98G.loWoBoffset;
-	}
-	if (places < 0) return outputContrast * 100;
-	else if (places == 0) return Math.round(Math.abs(outputContrast) * 100) + "<sub>" + polCat + "</sub>";
-	else if (Number.isInteger(places)) return (outputContrast * 100).toFixed(places);
-	else return 0;
-}
-function calcAPCA(textColor, bgColor, places = -1, round = true) {
-	let bgClr = colorParsley(bgColor);
-	let txClr = colorParsley(textColor);
-	if (txClr[3] == "" || txClr[3] == 1 ? false : true) txClr = alphaBlend(txClr, bgClr, round);
-	return APCAcontrast(sRGBtoY(txClr), sRGBtoY(bgClr), places);
-}
-function fontLookupAPCA(contrast, places = 2) {
-	const fontMatrixAscend = [
-		[
-			"Lc",
-			100,
-			200,
-			300,
-			400,
-			500,
-			600,
-			700,
-			800,
-			900
-		],
-		[
-			0,
-			999,
-			999,
-			999,
-			999,
-			999,
-			999,
-			999,
-			999,
-			999
-		],
-		[
-			10,
-			999,
-			999,
-			999,
-			999,
-			999,
-			999,
-			999,
-			999,
-			999
-		],
-		[
-			15,
-			777,
-			777,
-			777,
-			777,
-			777,
-			777,
-			777,
-			777,
-			777
-		],
-		[
-			20,
-			777,
-			777,
-			777,
-			777,
-			777,
-			777,
-			777,
-			777,
-			777
-		],
-		[
-			25,
-			777,
-			777,
-			777,
-			120,
-			120,
-			108,
-			96,
-			96,
-			96
-		],
-		[
-			30,
-			777,
-			777,
-			120,
-			108,
-			108,
-			96,
-			72,
-			72,
-			72
-		],
-		[
-			35,
-			777,
-			120,
-			108,
-			96,
-			72,
-			60,
-			48,
-			48,
-			48
-		],
-		[
-			40,
-			120,
-			108,
-			96,
-			60,
-			48,
-			42,
-			32,
-			32,
-			32
-		],
-		[
-			45,
-			108,
-			96,
-			72,
-			42,
-			32,
-			28,
-			24,
-			24,
-			24
-		],
-		[
-			50,
-			96,
-			72,
-			60,
-			32,
-			28,
-			24,
-			21,
-			21,
-			21
-		],
-		[
-			55,
-			80,
-			60,
-			48,
-			28,
-			24,
-			21,
-			18,
-			18,
-			18
-		],
-		[
-			60,
-			72,
-			48,
-			42,
-			24,
-			21,
-			18,
-			16,
-			16,
-			18
-		],
-		[
-			65,
-			68,
-			46,
-			32,
-			21.75,
-			19,
-			17,
-			15,
-			16,
-			18
-		],
-		[
-			70,
-			64,
-			44,
-			28,
-			19.5,
-			18,
-			16,
-			14.5,
-			16,
-			18
-		],
-		[
-			75,
-			60,
-			42,
-			24,
-			18,
-			16,
-			15,
-			14,
-			16,
-			18
-		],
-		[
-			80,
-			56,
-			38.25,
-			23,
-			17.25,
-			15.81,
-			14.81,
-			14,
-			16,
-			18
-		],
-		[
-			85,
-			52,
-			34.5,
-			22,
-			16.5,
-			15.625,
-			14.625,
-			14,
-			16,
-			18
-		],
-		[
-			90,
-			48,
-			32,
-			21,
-			16,
-			15.5,
-			14.5,
-			14,
-			16,
-			18
-		],
-		[
-			95,
-			45,
-			28,
-			19.5,
-			15.5,
-			15,
-			14,
-			13.5,
-			16,
-			18
-		],
-		[
-			100,
-			42,
-			26.5,
-			18.5,
-			15,
-			14.5,
-			13.5,
-			13,
-			16,
-			18
-		],
-		[
-			105,
-			39,
-			25,
-			18,
-			14.5,
-			14,
-			13,
-			12,
-			16,
-			18
-		],
-		[
-			110,
-			36,
-			24,
-			18,
-			14,
-			13,
-			12,
-			11,
-			16,
-			18
-		],
-		[
-			115,
-			34.5,
-			22.5,
-			17.25,
-			12.5,
-			11.875,
-			11.25,
-			10.625,
-			14.5,
-			16.5
-		],
-		[
-			120,
-			33,
-			21,
-			16.5,
-			11,
-			10.75,
-			10.5,
-			10.25,
-			13,
-			15
-		],
-		[
-			125,
-			32,
-			20,
-			16,
-			10,
-			10,
-			10,
-			10,
-			12,
-			14
-		]
-	];
-	const fontDeltaAscend = [
-		[
-			"∆Lc",
-			100,
-			200,
-			300,
-			400,
-			500,
-			600,
-			700,
-			800,
-			900
-		],
-		[
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0
-		],
-		[
-			10,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0
-		],
-		[
-			15,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0
-		],
-		[
-			20,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0
-		],
-		[
-			25,
-			0,
-			0,
-			0,
-			12,
-			12,
-			12,
-			24,
-			24,
-			24
-		],
-		[
-			30,
-			0,
-			0,
-			12,
-			12,
-			36,
-			36,
-			24,
-			24,
-			24
-		],
-		[
-			35,
-			0,
-			12,
-			12,
-			36,
-			24,
-			18,
-			16,
-			16,
-			16
-		],
-		[
-			40,
-			12,
-			12,
-			24,
-			18,
-			16,
-			14,
-			8,
-			8,
-			8
-		],
-		[
-			45,
-			12,
-			24,
-			12,
-			10,
-			4,
-			4,
-			3,
-			3,
-			3
-		],
-		[
-			50,
-			16,
-			12,
-			12,
-			4,
-			4,
-			3,
-			3,
-			3,
-			3
-		],
-		[
-			55,
-			8,
-			12,
-			6,
-			4,
-			3,
-			3,
-			2,
-			2,
-			0
-		],
-		[
-			60,
-			4,
-			2,
-			10,
-			2.25,
-			2,
-			1,
-			1,
-			0,
-			0
-		],
-		[
-			65,
-			4,
-			2,
-			4,
-			2.25,
-			1,
-			1,
-			.5,
-			0,
-			0
-		],
-		[
-			70,
-			4,
-			2,
-			4,
-			1.5,
-			2,
-			1,
-			.5,
-			0,
-			0
-		],
-		[
-			75,
-			4,
-			3.75,
-			1,
-			.75,
-			.188,
-			.188,
-			0,
-			0,
-			0
-		],
-		[
-			80,
-			4,
-			3.75,
-			1,
-			.75,
-			.188,
-			.188,
-			0,
-			0,
-			0
-		],
-		[
-			85,
-			4,
-			2.5,
-			1,
-			.5,
-			.125,
-			.125,
-			0,
-			0,
-			0
-		],
-		[
-			90,
-			3,
-			4,
-			1.5,
-			.5,
-			.5,
-			.5,
-			.5,
-			0,
-			0
-		],
-		[
-			95,
-			3,
-			1.5,
-			1,
-			.5,
-			.5,
-			.5,
-			.5,
-			0,
-			0
-		],
-		[
-			100,
-			3,
-			1.5,
-			.5,
-			.5,
-			.5,
-			.5,
-			1,
-			0,
-			0
-		],
-		[
-			105,
-			3,
-			1,
-			0,
-			.5,
-			1,
-			1,
-			1,
-			0,
-			0
-		],
-		[
-			110,
-			1.5,
-			1.5,
-			.75,
-			1.5,
-			1.125,
-			.75,
-			.375,
-			1.5,
-			1.5
-		],
-		[
-			115,
-			1.5,
-			1.5,
-			.75,
-			1.5,
-			1.125,
-			.75,
-			.375,
-			1.5,
-			1.5
-		],
-		[
-			120,
-			1,
-			1,
-			.5,
-			1,
-			.75,
-			.5,
-			.25,
-			1,
-			1
-		],
-		[
-			125,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0,
-			0
-		]
-	];
-	const weightArrayLen = 10;
-	let returnArray = [
-		contrast.toFixed(places),
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0,
-		0
-	];
-	returnArray.length;
-	let tempFont = 777;
-	contrast = Math.abs(contrast);
-	const factor = .2;
-	const index = contrast == 0 ? 1 : contrast * factor | 0;
-	let w = 0;
-	let scoreAdj = (contrast - fontMatrixAscend[index][w]) * factor;
-	w++;
-	for (; w < weightArrayLen; w++) {
-		tempFont = fontMatrixAscend[index][w];
-		if (tempFont > 400) returnArray[w] = tempFont;
-		else if (contrast < 14.5) returnArray[w] = 999;
-		else if (contrast < 29.5) returnArray[w] = 777;
-		else tempFont > 24 ? returnArray[w] = Math.round(tempFont - fontDeltaAscend[index][w] * scoreAdj) : returnArray[w] = tempFont - (2 * fontDeltaAscend[index][w] * scoreAdj | 0) * .5;
-	}
-	return returnArray;
-}
-function sRGBtoY(rgb = [
-	0,
-	0,
-	0
-]) {
-	function simpleExp(chan) {
-		return Math.pow(chan / 255, SA98G.mainTRC);
-	}
-	return SA98G.sRco * simpleExp(rgb[0]) + SA98G.sGco * simpleExp(rgb[1]) + SA98G.sBco * simpleExp(rgb[2]);
-}
-function alphaBlend(rgbaFG = [
-	0,
-	0,
-	0,
-	1
-], rgbBG = [
-	0,
-	0,
-	0
-], round = true) {
-	rgbaFG[3] = Math.max(Math.min(rgbaFG[3], 1), 0);
-	let compBlend = 1 - rgbaFG[3];
-	let rgbOut = [
-		0,
-		0,
-		0,
-		1,
-		true
-	];
-	for (let i = 0; i < 3; i++) {
-		rgbOut[i] = rgbBG[i] * compBlend + rgbaFG[i] * rgbaFG[3];
-		if (round) rgbOut[i] = Math.min(Math.round(rgbOut[i]), 255);
-	}
-	return rgbOut;
-}
-// ../../node_modules/@electrovir/color/dist/data/contrast/contrast.js
-/**
-* All considered font weights in {@link FontWeight} mapped by their weight name.
-*
-* @category Internal
-*/
-var fontWeightByName = {
-	Thin: 100,
-	ExtraLight: 200,
-	Light: 300,
-	Normal: 400,
-	Medium: 500,
-	SemiBold: 600,
-	Bold: 700,
-	ExtraBold: 800,
-	Heavy: 900
-};
-mapObjectValues(fontWeightByName, (key) => key);
-Object.fromEntries(Object.entries(fontWeightByName).map(([key, value]) => {
-	return [value, key];
-}));
-/** Cache for contrast calculations to avoid redundant computation. */
-var contrastCache = /* @__PURE__ */ new Map();
-/**
-* Calculate contrast for the given color combination.
-*
-* @category Internal
-*/
-function calculateContrast({ background, foreground }) {
-	const cacheKey = `${foreground}|${background}`;
-	const cached = contrastCache.get(cacheKey);
-	if (cached) return cached;
-	const contrast = round$1(Number(calcAPCA(foreground, background)), { digits: 1 });
-	const result = {
-		contrast,
-		fontSizes: calculateFontSizes(contrast),
-		contrastLevel: determineContrastLevel(contrast)
-	};
-	contrastCache.set(cacheKey, result);
-	return result;
-}
-/**
-* Calculated needed font sizes for each font weight for the given color contrast.
-*
-* @category Internal
-*/
-function calculateFontSizes(contrast) {
-	const fontLookup = fontLookupAPCA(contrast).slice(1);
-	return arrayToObject(fontLookup, (value, index) => {
-		return {
-			key: (index + 1) * 100,
-			value
-		};
-	});
-}
-/**
-* Finds the color contrast level for the given contrast.
-*
-* @category Internal
-*/
-function determineContrastLevel(contrast) {
-	return assertWrap.isDefined(contrastLevels.find((threshold) => threshold.min <= Math.abs(contrast)));
-}
-/**
-* Names for each {@link ContrastLevel}.
-*
-* @category Internal
-*/
-var ContrastLevelName;
-(function(ContrastLevelName) {
-	ContrastLevelName["SmallBodyText"] = "small-body";
-	ContrastLevelName["BodyText"] = "body";
-	ContrastLevelName["NonBodyText"] = "non-body";
-	ContrastLevelName["Header"] = "header";
-	ContrastLevelName["Placeholder"] = "placeholder";
-	ContrastLevelName["Decoration"] = "decoration";
-	ContrastLevelName["Invisible"] = "invisible";
-})(ContrastLevelName || (ContrastLevelName = {}));
-/**
-* User-facing labels for {@link ContrastLevelName}.
-*
-* @category Internal
-*/
-var contrastLevelLabel = {
-	[ContrastLevelName.SmallBodyText]: "Small Text",
-	[ContrastLevelName.BodyText]: "Body Text",
-	[ContrastLevelName.NonBodyText]: "Non-body Text",
-	[ContrastLevelName.Header]: "Header",
-	[ContrastLevelName.Placeholder]: "Placeholder",
-	[ContrastLevelName.Decoration]: "Decoration",
-	[ContrastLevelName.Invisible]: "Invisible"
-};
-/**
-* All {@link ContrastLevelName} values in order from highest contrast to lowest.
-*
-* @category Internal
-*/
-var orderedContrastLevelNames = [
-	ContrastLevelName.SmallBodyText,
-	ContrastLevelName.BodyText,
-	ContrastLevelName.NonBodyText,
-	ContrastLevelName.Header,
-	ContrastLevelName.Placeholder,
-	ContrastLevelName.Decoration,
-	ContrastLevelName.Invisible
-];
-/**
-* All color contrast levels corresponding to APCA bronze guidelines.
-*
-* @category Internal
-*/
-var contrastLevels = [
-	{
-		min: 90,
-		name: ContrastLevelName.SmallBodyText,
-		description: "Perfect for all sizes of text, even small body text.",
-		apcaName: "small body text only",
-		apcaDescription: "Preferred level for fluent text and columns of body text with a font no smaller than 18px/weight 300 or 14px/weight 400 (normal), or non-body text with a font no smaller than 12px. Also a recommended minimum for extremely thin fonts with a minimum of 24px at weight 200. Lc 90 is a suggested maximum for very large and bold fonts (greater than 36px bold), and large areas of color."
-	},
-	{
-		min: 75,
-		name: ContrastLevelName.BodyText,
-		description: "Good for regular body text and anything larger.",
-		apcaName: "body text okay",
-		apcaDescription: "The minimum level for columns of body text with a font no smaller than 24px/300 weight, 18px/400, 16px/500 and 14px/700. This level may be used with non-body text with a font no smaller than 15px/400. Also, Lc 75 should be considered a minimum for larger for any larger text where readability is important."
-	},
-	{
-		min: 60,
-		name: ContrastLevelName.NonBodyText,
-		description: "Good for legible non-body text and anything larger.",
-		apcaName: "fluent text only",
-		apcaDescription: "The minimum level recommended for content text that is not body, column, or block text. In other words, text you want people to read. The minimums: no smaller than 48px/200, 36px/300, 24px normal weight (400), 21px/500, 18px/600, 16px/700 (bold). These values based on the reference font Helvetica. To use these sizes as body text, add Lc 15 to the minimum contrast."
-	},
-	{
-		min: 45,
-		name: ContrastLevelName.Header,
-		description: "Okay for large or headline text.",
-		apcaName: "large & sub-fluent text",
-		apcaDescription: "The minimum for larger, heavier text (36px normal weight or 24px bold) such as headlines, and large text that should be fluently readable but is not body text. This is also the minimum for pictograms with fine details, or smaller outline icons, , no less than 4px in its smallest dimension."
-	},
-	{
-		min: 30,
-		name: ContrastLevelName.Placeholder,
-		description: "Okay for disabled or placeholder text, copyright lines, icons, or non-text elements.",
-		apcaName: "spot & non text only",
-		apcaDescription: "The absolute minimum for any text not listed above, which means non-content text considered as \"spot readable\". This includes placeholder text and disabled element text, and some non-content like a copyright bug. This is also the minimum for large/solid semantic & understandable non-text elements such as \"mostly solid\" icons or pictograms, no less than 10px in its smallest dimension."
-	},
-	{
-		min: 15,
-		name: ContrastLevelName.Decoration,
-		description: "Only okay for decorations like graphics, borders, dividers, etc. Do not use for any text.",
-		apcaName: "no text usage",
-		apcaDescription: "The absolute minimum for any non-text that needs to be discernible and differentiable, but does not apply to semantic non-text such as icons, and is no less than 15px in its smallest dimension. This may include dividers, and in some cases large buttons or thick focus visible outlines, but does not include fine details which have a higher minimum. Designers should treat anything below this level as invisible, as it will not be visible for many users. This minimum level should be avoided for any items important to the use, understanding, or interaction of the site."
-	},
-	{
-		min: 0,
-		name: ContrastLevelName.Invisible,
-		description: "Effectively invisible for users.",
-		apcaName: "invisible",
-		apcaDescription: "This should be treated as invisible."
-	}
-];
-arrayToObject(contrastLevels, (contrastLevel) => {
-	return {
-		key: contrastLevel.min,
-		value: contrastLevel
-	};
-});
-/**
-* A mapping of all color contrast levels mins to their contrast levels. Generated from
-* {@link contrastLevels}.
-*
-* @category Internal
-*/
-var contrastLevelNameMap = arrayToObject(contrastLevels, (contrastLevel) => {
-	return {
-		key: contrastLevel.name,
-		value: contrastLevel
-	};
-});
-// ../../node_modules/theme-vir/dist/color-theme/color-theme.js
-/** @category Internal */
-function noRefColorInitToString(init) {
-	if (check.isPrimitive(init) || init instanceof n$3) return String(init);
-	else return init.default;
-}
-/**
-* Handles a color init value.
-*
-* @category Internal
-*/
-function createColorCssVarDefault(fromName, init, defaultInit, colorsInit) {
-	const defaultForegroundKey = `${defaultInit.prefix}-default-fg`;
-	const defaultBackgroundKey = `${defaultInit.prefix}-default-bg`;
-	if (check.isPrimitive(init) || init instanceof n$3) return init;
-	else if ("refDefaultBackground" in init) return `var(--${defaultBackgroundKey}, ${noRefColorInitToString(defaultInit.background)})`;
-	else if ("refDefaultForeground" in init) return `var(--${defaultForegroundKey}, ${noRefColorInitToString(defaultInit.foreground)})`;
-	else if ("refBackground" in init || "refForeground" in init) {
-		const referenceKey = check.hasKey(init, "refBackground") ? "refBackground" : check.hasKey(init, "refForeground") ? "refForeground" : void 0;
-		const reference = referenceKey && check.hasKey(init, referenceKey) ? init[referenceKey] : void 0;
-		const layerKey = referenceKey === "refBackground" ? "background" : "foreground";
-		const referenced = reference && colorsInit[reference];
-		if (!referenced) throw new Error(`Color theme ${referenceKey} reference '${reference}' does not exist. (Referenced from '${fromName}'.)`);
-		const colorValue = referenced[layerKey] || (layerKey === "foreground" ? createColorCssVarDefault(defaultForegroundKey, defaultInit.foreground, defaultInit, colorsInit) : createColorCssVarDefault(defaultBackgroundKey, defaultInit.background, defaultInit, colorsInit));
-		return `var(--${reference}-${layerKey === "foreground" ? "fg" : "bg"}, ${createColorCssVarDefault(reference, colorValue, defaultInit, colorsInit)})`;
-	} else return init.value;
-}
-/**
-* Default foreground/background color theme used in {@link ColorTheme}. Do not define a theme color
-* with this name!
-*
-* @category Internal
-*/
-var themeDefaultKey = "theme-default";
-/**
-* Define a color theme.
-*
-* @category Color Theme
-*/
-function defineColorTheme(defaultInit, allColorsInit) {
-	try {
-		if ("theme-default" in allColorsInit) throw new Error(`Cannot define theme color by name '${themeDefaultKey}', it is used internally.`);
-		const defaultForegroundKey = `${defaultInit.prefix}-default-fg`;
-		const defaultBackgroundKey = `${defaultInit.prefix}-default-bg`;
-		const inverseDefaultForegroundKey = `${defaultInit.prefix}-default-inverse-fg`;
-		const inverseDefaultBackgroundKey = `${defaultInit.prefix}-default-inverse-bg`;
-		const defaultColorsInit = {
-			[defaultForegroundKey]: createColorCssVarDefault(defaultForegroundKey, defaultInit.foreground, defaultInit, allColorsInit),
-			[defaultBackgroundKey]: createColorCssVarDefault(defaultBackgroundKey, defaultInit.background, defaultInit, allColorsInit),
-			[inverseDefaultForegroundKey]: createColorCssVarDefault(inverseDefaultForegroundKey, defaultInit.background, defaultInit, allColorsInit),
-			[inverseDefaultBackgroundKey]: createColorCssVarDefault(inverseDefaultBackgroundKey, defaultInit.foreground, defaultInit, allColorsInit)
-		};
-		const defaultColors = defineCssVars(defaultColorsInit);
-		const cssVarsSetup = getObjectTypedEntries(allColorsInit).reduce((accum, [colorName, colorInit]) => {
-			const names = createCssVarNames(colorName);
-			const foreground = colorInit.foreground ? createColorCssVarDefault([colorName, "foreground"].join(" "), colorInit.foreground, defaultInit, allColorsInit) : `var(${defaultColors[defaultForegroundKey].name}, ${defaultColors[defaultForegroundKey].default})`;
-			const background = colorInit.background ? createColorCssVarDefault([colorName, "background"].join(" "), colorInit.background, defaultInit, allColorsInit) : `var(${defaultColors[defaultBackgroundKey].name}, ${defaultColors[defaultBackgroundKey].default})`;
-			accum[names.foreground] = foreground;
-			accum[names.background] = background;
-			accum[names.foregroundInverse] = `var(--${names.background}, ${background})`;
-			accum[names.backgroundInverse] = `var(--${names.foreground}, ${foreground})`;
-			return accum;
-		}, {});
-		/**
-		* This has multiple `as` casts because `defineCssVars` complains that `cssVarsSetup` is too
-		* generic. That is indeed true, but in this use case we do not care because the resulting
-		* `cssVars` object is not directly exposed.
-		*/
-		const cssVars = defineCssVars(cssVarsSetup);
-		const colors = {};
-		const inverseColors = {};
-		getObjectTypedEntries(allColorsInit).forEach(([colorName, colorInit]) => {
-			assert.isString(colorName);
-			const names = createCssVarNames(colorName);
-			const foreground = cssVars[names.foreground];
-			const background = cssVars[names.background];
-			const foregroundInverse = cssVars[names.foregroundInverse];
-			const backgroundInverse = cssVars[names.backgroundInverse];
-			assert.isDefined(foreground);
-			assert.isDefined(background);
-			assert.isDefined(foregroundInverse);
-			assert.isDefined(backgroundInverse);
-			colors[colorName] = {
-				foreground,
-				background,
-				init: colorInit,
-				name: colorName
-			};
-			inverseColors[colorName] = {
-				foreground: foregroundInverse,
-				background: backgroundInverse,
-				init: colorInit,
-				name: colorName
-			};
-		});
-		const themeDefaultColors = {
-			foreground: defaultColors[defaultForegroundKey],
-			background: defaultColors[defaultBackgroundKey],
-			init: defaultInit,
-			name: themeDefaultKey
-		};
-		const themeDefaultInverseColors = {
-			...themeDefaultColors,
-			foreground: defaultColors[inverseDefaultForegroundKey],
-			background: defaultColors[inverseDefaultBackgroundKey]
-		};
-		return {
-			colors: {
-				[themeDefaultKey]: themeDefaultColors,
-				...colors
-			},
-			inverse: {
-				[themeDefaultKey]: themeDefaultInverseColors,
-				...inverseColors
-			},
-			init: {
-				colors: allColorsInit,
-				default: defaultInit
-			},
-			prefix: defaultInit.prefix
-		};
-	} catch (error) {
-		globalThis.setTimeout(() => log.error(error));
-		throw error;
-	}
-}
-function createCssVarNames(colorName) {
-	return {
-		foreground: [colorName, "fg"].join("-"),
-		background: [colorName, "bg"].join("-"),
-		foregroundInverse: [
-			colorName,
-			"inverse",
-			"fg"
-		].join("-"),
-		backgroundInverse: [
-			colorName,
-			"inverse",
-			"bg"
-		].join("-")
-	};
-}
-// ../vira/src/styles/vira-color-palette.ts
-/**
-* The base Vira color theme palette.
-*
-* @category Color
-*/
-var viraColorPalette = defineCssVars({
-	"vira-red-50": "#FEF4F3",
-	"vira-red-100": "#FEE9E7",
-	"vira-red-150": "#FEDEDB",
-	"vira-red-200": "#FDD3D0",
-	"vira-red-250": "#FDC3BF",
-	"vira-red-300": "#FCB3AD",
-	"vira-red-350": "#F9968C",
-	"vira-red-400": "#F4776A",
-	"vira-red-450": "#F15549",
-	"vira-red-500": "#EC221F",
-	"vira-red-550": "#D61916",
-	"vira-red-600": "#C00F0C",
-	"vira-red-650": "#A80D0B",
-	"vira-red-700": "#900B09",
-	"vira-red-750": "#7C0A08",
-	"vira-red-800": "#690807",
-	"vira-red-850": "#5B0A09",
-	"vira-red-900": "#4D0B0A",
-	"vira-red-950": "#3E0806",
-	"vira-red-1000": "#300603",
-	"vira-yellow-50": "#FDFDFC",
-	"vira-yellow-100": "#FFFBEB",
-	"vira-yellow-150": "#FFF6D7",
-	"vira-yellow-200": "#FFF1C2",
-	"vira-yellow-250": "#FFEDB3",
-	"vira-yellow-300": "#FFE8A3",
-	"vira-yellow-350": "#F3D172",
-	"vira-yellow-400": "#E8B931",
-	"vira-yellow-450": "#E7AD1E",
-	"vira-yellow-500": "#E5A000",
-	"vira-yellow-550": "#D38400",
-	"vira-yellow-600": "#BF6A02",
-	"vira-yellow-650": "#AB5D02",
-	"vira-yellow-700": "#975102",
-	"vira-yellow-750": "#7F3E03",
-	"vira-yellow-800": "#682D03",
-	"vira-yellow-850": "#5D2903",
-	"vira-yellow-900": "#522504",
-	"vira-yellow-950": "#492002",
-	"vira-yellow-1000": "#401B01",
-	"vira-green-50": "#F6FFF7",
-	"vira-green-100": "#EBFFEE",
-	"vira-green-150": "#DDFBE1",
-	"vira-green-200": "#CFF7D3",
-	"vira-green-250": "#C0F5CC",
-	"vira-green-300": "#AFF4C6",
-	"vira-green-350": "#9AEAB5",
-	"vira-green-400": "#85E0A3",
-	"vira-green-450": "#58C780",
-	"vira-green-500": "#14AE5C",
-	"vira-green-550": "#0AA357",
-	"vira-green-600": "#009951",
-	"vira-green-650": "#008C4A",
-	"vira-green-700": "#008043",
-	"vira-green-750": "#016A38",
-	"vira-green-800": "#02542D",
-	"vira-green-850": "#024A28",
-	"vira-green-900": "#024023",
-	"vira-green-950": "#04361F",
-	"vira-green-1000": "#062D1B",
-	"vira-teal-50": "#F2FEFC",
-	"vira-teal-100": "#E4FEF9",
-	"vira-teal-150": "#D2FAF4",
-	"vira-teal-200": "#C1F8F1",
-	"vira-teal-250": "#ADF2EA",
-	"vira-teal-300": "#97ECE4",
-	"vira-teal-350": "#7CE3DB",
-	"vira-teal-400": "#5ED9D2",
-	"vira-teal-450": "#23BFBA",
-	"vira-teal-500": "#00A9A5",
-	"vira-teal-550": "#009F9C",
-	"vira-teal-600": "#009592",
-	"vira-teal-650": "#008A88",
-	"vira-teal-700": "#007F7D",
-	"vira-teal-750": "#006C6B",
-	"vira-teal-800": "#005958",
-	"vira-teal-850": "#004C4B",
-	"vira-teal-900": "#003F3E",
-	"vira-teal-950": "#003635",
-	"vira-teal-1000": "#002D2C",
-	"vira-blue-50": "#F8FAFE",
-	"vira-blue-100": "#F1F6FD",
-	"vira-blue-150": "#E9F1FC",
-	"vira-blue-200": "#E1EBFA",
-	"vira-blue-250": "#D0E0F8",
-	"vira-blue-300": "#C0D4F5",
-	"vira-blue-350": "#AFC9F3",
-	"vira-blue-400": "#9EBEF1",
-	"vira-blue-450": "#70A0EE",
-	"vira-blue-500": "#3F81EA",
-	"vira-blue-550": "#3879E0",
-	"vira-blue-600": "#3271D7",
-	"vira-blue-650": "#2E69C8",
-	"vira-blue-700": "#2A61BA",
-	"vira-blue-750": "#2655A2",
-	"vira-blue-800": "#224A8A",
-	"vira-blue-850": "#1D3D70",
-	"vira-blue-900": "#183057",
-	"vira-blue-950": "#172A4B",
-	"vira-blue-1000": "#15253F",
-	"vira-brand-50": "#F8FAFE",
-	"vira-brand-100": "#F1F6FD",
-	"vira-brand-150": "#E9F1FC",
-	"vira-brand-200": "#E1EBFA",
-	"vira-brand-250": "#D0E0F8",
-	"vira-brand-300": "#C0D4F5",
-	"vira-brand-350": "#AFC9F3",
-	"vira-brand-400": "#9EBEF1",
-	"vira-brand-450": "#70A0EE",
-	"vira-brand-500": "#3F81EA",
-	"vira-brand-550": "#3879E0",
-	"vira-brand-600": "#3271D7",
-	"vira-brand-650": "#2E69C8",
-	"vira-brand-700": "#2A61BA",
-	"vira-brand-750": "#2655A2",
-	"vira-brand-800": "#224A8A",
-	"vira-brand-850": "#1D3D70",
-	"vira-brand-900": "#183057",
-	"vira-brand-950": "#172A4B",
-	"vira-brand-1000": "#15253F",
-	"vira-purple-50": "#F7F4FC",
-	"vira-purple-100": "#F1E8FE",
-	"vira-purple-150": "#E8DAFE",
-	"vira-purple-200": "#E0CBFD",
-	"vira-purple-250": "#D4B6FC",
-	"vira-purple-300": "#C8A1FB",
-	"vira-purple-350": "#BA88FA",
-	"vira-purple-400": "#AC6EF8",
-	"vira-purple-450": "#9B56F7",
-	"vira-purple-500": "#8A38F5",
-	"vira-purple-550": "#7F2DEB",
-	"vira-purple-600": "#7420E0",
-	"vira-purple-650": "#6B1CCC",
-	"vira-purple-700": "#6118B8",
-	"vira-purple-750": "#5716A4",
-	"vira-purple-800": "#4D1491",
-	"vira-purple-850": "#42127D",
-	"vira-purple-900": "#381069",
-	"vira-purple-950": "#300D5B",
-	"vira-purple-1000": "#290B4D",
-	"vira-pink-50": "#FDF8FD",
-	"vira-pink-100": "#FCF1FD",
-	"vira-pink-150": "#FBE9FC",
-	"vira-pink-200": "#FAE1FA",
-	"vira-pink-250": "#F7D1F5",
-	"vira-pink-300": "#F5C0EF",
-	"vira-pink-350": "#F3AFE6",
-	"vira-pink-400": "#F19EDC",
-	"vira-pink-450": "#EE74CC",
-	"vira-pink-500": "#EA3FB8",
-	"vira-pink-550": "#E039B0",
-	"vira-pink-600": "#D732A8",
-	"vira-pink-650": "#C82E9D",
-	"vira-pink-700": "#BA2A92",
-	"vira-pink-750": "#A22680",
-	"vira-pink-800": "#8A226F",
-	"vira-pink-850": "#701D5D",
-	"vira-pink-900": "#57184A",
-	"vira-pink-950": "#4B1740",
-	"vira-pink-1000": "#3F1536",
-	"vira-grey-50": "#FAFAFA",
-	"vira-grey-100": "#F5F5F5",
-	"vira-grey-150": "#EDEDED",
-	"vira-grey-200": "#E6E6E6",
-	"vira-grey-250": "#DFDFDF",
-	"vira-grey-300": "#D9D9D9",
-	"vira-grey-350": "#C6C6C6",
-	"vira-grey-400": "#B3B3B3",
-	"vira-grey-450": "#939393",
-	"vira-grey-500": "#757575",
-	"vira-grey-550": "#5C5C5C",
-	"vira-grey-600": "#444444",
-	"vira-grey-650": "#3E3E3E",
-	"vira-grey-700": "#383838",
-	"vira-grey-750": "#323232",
-	"vira-grey-800": "#2C2C2C",
-	"vira-grey-850": "#252525",
-	"vira-grey-900": "#1E1E1E",
-	"vira-grey-950": "#171717",
-	"vira-grey-1000": "#111111",
-	"vira-tan-50": "#F9FAF9",
-	"vira-tan-100": "#F5F5F3",
-	"vira-tan-150": "#F2EFEA",
-	"vira-tan-200": "#ECE9E4",
-	"vira-tan-250": "#E2DDD6",
-	"vira-tan-300": "#D7D1C7",
-	"vira-tan-350": "#CEC5B7",
-	"vira-tan-400": "#C6B9A8",
-	"vira-tan-450": "#AD9E8B",
-	"vira-tan-500": "#95856D",
-	"vira-tan-550": "#917D62",
-	"vira-tan-600": "#8D755A",
-	"vira-tan-650": "#836B51",
-	"vira-tan-700": "#786045",
-	"vira-tan-750": "#675039",
-	"vira-tan-800": "#574029",
-	"vira-tan-850": "#4B3826",
-	"vira-tan-900": "#412E1E",
-	"vira-tan-950": "#37291E",
-	"vira-tan-1000": "#2F2419"
-});
-// ../../node_modules/theme-vir/dist/color-theme/color-theme-override.js
-function applyCssVarOverride({ originalTheme, layerKey, themeColor, override, overrideValues }) {
-	const layerOverride = override?.[layerKey];
-	if (!layerOverride) return;
-	overrideValues[String(themeColor[layerKey].name)] = String(createColorCssVarDefault(layerKey, layerOverride, originalTheme.init.default, originalTheme.init.colors));
-}
-/**
-* Define a color theme override. Use this to define multiple theme variations, like light mode vs
-* dark mode.
-*
-* @category Color Theme
-*/
-function defineColorThemeOverride(originalTheme, overrideName, { defaultOverride, colorOverrides }) {
-	const defaultValues = {};
-	if (defaultOverride) getObjectTypedKeys(defaultOverride).forEach((layerKey) => {
-		applyCssVarOverride({
-			originalTheme,
-			layerKey,
-			override: defaultOverride,
-			themeColor: originalTheme.colors[themeDefaultKey],
-			overrideValues: defaultValues
-		});
-	});
-	const colorValues = {};
-	if (colorOverrides) getObjectTypedEntries(colorOverrides).forEach(([colorName, override]) => {
-		const themeColor = originalTheme.colors[colorName];
-		if (!themeColor) throw new Error(`Override color name '${colorName}' does not exist in the theme being overridden.`);
-		applyCssVarOverride({
-			originalTheme,
-			layerKey: "foreground",
-			override,
-			themeColor,
-			overrideValues: colorValues
-		});
-		applyCssVarOverride({
-			originalTheme,
-			layerKey: "background",
-			override,
-			themeColor,
-			overrideValues: colorValues
-		});
-	});
-	const asThemeColorInit = mapObjectValues(originalTheme.init.colors, (colorName, colorInit) => {
-		const override = colorOverrides?.[colorName];
-		return {
-			...colorInit,
-			...override
-		};
-	});
-	const asTheme = defineColorTheme({
-		...originalTheme.init.default,
-		...defaultOverride
-	}, asThemeColorInit);
-	return {
-		name: overrideName,
-		overrides: {
-			...defaultValues,
-			...colorValues
-		},
-		originalTheme,
-		asTheme
-	};
-}
-// ../vira/src/styles/vira-color-theme.ts
-/**
-* The page background color for {@link viraTheme}.
-*
-* @category Color
-*/
-var viraLightModeBackground = "#FFFFFF";
-/**
-* A color theme designed for straightforward accessible foreground and background color choices.
-* All color pairs can be seen here: https://electrovir.github.io/vira/book/styles/vira-theme.
-*
-* Consider using [`colorCss` from
-* @electrovir/color](https://electrovir.github.io/color/docs/functions/colorCss.html) for applying
-* a foreground and background color at the same time in CSS.
-*
-* ## Color Pairs
-*
-* Each color choice is stored in a color pair. Each color pair includes a foreground and a
-* background color. Foreground and background color pairs are set to specific lightness levels to
-* ensure a specific level of contrast, which you can choose from (as explained below). Most color
-* pairs include a color interacting with the page default color pair. These page defaults depend on
-* which theme you select: light mode or dark mode. The defaults are the following:
-*
-* - Light mode:
-*
-*   - Foreground: black
-*   - Background: white
-* - Dark mode:
-*
-*   - Foreground: light grey
-*   - Background: dark grey
-*
-* ## Choosing a Color
-*
-* Each color in the theme is a key following the pattern
-* `vira-{colorName}-{pairType}-{contrastLevel}`. (Note that there is also `viraThemeByKeys`, which
-* stores colors in nested objects, accessed with the pattern
-* `viraThemeByKeys[colorName][pairType][contrastLevel]`.) The following steps explain how to select
-* a color pair:
-*
-* 1. **Choose a color name.** Red, blue, etc. This is the color that you're trying to use.
-*
-*    - Examples:
-*
-*         - `viraTheme.colors['vira-red-foreground-body']`
-*         - `viraTheme.colors['vira-blue-foreground-body']`
-* 2. **Choose a color pair type.** This determines where the color name you chose is placed in the
-*    color pair.
-*
-*    - `foreground`: "Color in the foreground". In this color pair, the chosen color is the foreground
-*         and the page default background (white in light mode, dark grey in dark mode) is the
-*         background. The lightness level of the foreground, the chosen color, varies based on the
-*         selected contrast level (in the next step).
-*
-*         - Foreground: the chosen color (red, blue, etc.)
-*         - Background: the page default background (white in light mode, dark grey in dark mode).
-*         - Example: `viraTheme.colors['vira-red-foreground-body']`
-*         - Example: `viraTheme.colors['vira-blue-foreground-body']`
-*    - `behind-fg`: "Color behind foreground". In this color pair, the chosen color is the background
-*         and the page default foreground (black in light mode, light grey in dark mode) is the
-*         foreground. The lightness level of the background, the chosen color, varies based on the
-*         selected contrast level (in the next step).
-*
-*         - Foreground: the page default foreground (black in light mode, light grey in dark mode).
-*         - Background: the chosen color (red, blue, etc.)
-*         - Example: `viraTheme.colors['vira-red-behind-fg-body']`
-*         - Example: `viraTheme.colors['vira-blue-behind-fg-body']`
-*    - `behind-bg`: "Color behind background". In this color pair, the chosen color is the background
-*         and the page default background (white in light mode, dark grey in dark mode) is the
-*         foreground. The lightness level of the background, the chosen color, varies based on the
-*         selected contrast level (in the next step).
-*
-*         - Foreground: the page default background (white in light mode, dark grey in dark mode)
-*         - Background: the chosen color (red, blue, etc.)
-*         - Example: `viraTheme.colors['vira-red-behind-bg-body']`
-*         - Example: `viraTheme.colors['vira-blue-behind-bg-body']`
-*    - `on-self`: "Color on self". In this color pair, both the foreground and the background are a
-*         shade of the chosen color. The lightness level of the background chosen color varies
-*         based on the selected contrast level (in the next step). The lightness of the foreground
-*         chosen color is fixed based on the current theme: a dark foreground in light mode, a
-*         light foreground in dark mode (to remain similar to the page default foreground color).
-*
-*         - Foreground: the chosen color (red, blue, etc.)
-*         - Background: the chosen color (red, blue, etc.)
-*         - Example: `viraTheme.colors['vira-red-on-self-body']`
-*         - Example: `viraTheme.colors['vira-blue-on-self-body']`
-* 3. **Choose a contrast level.** Choose a level of contrast based on what you are applying color to.
-*    See https://electrovir.github.io/color/docs/variables/contrastLevels.html for more details on
-*    each contrast level as defined by APCA color contrast standards.
-*
-*    - `small-body`: Choose this for text or page elements that should be legible but are small in size
-*         (< 14px font size, similarly sized icons, etc.).
-*
-*         - The color pair is chosen to ensure about Lc 90 contrast (very high) between the foreground and
-*                   the background.
-*         - Example: `viraTheme.colors['vira-red-foreground-small-body']`: In light mode, this has a very
-*                   dark red foreground.
-*         - Example: `viraTheme.colors['vira-blue-on-self-small-body']`: In light mode, a very light blue is
-*                   used as the background color. (The foreground is a very dark blue.)
-*    - `body`: Chose this for text or page elements that should be legible and are a normal body text
-*         size (>= 14px font size).
-*
-*         - The color pair is chosen to ensure about Lc 75 contrast between the foreground and the
-*                   background.
-*         - Example: `viraTheme.colors['vira-red-foreground-body']`: In light mode, this has a dark red
-*                   foreground (not as dark as the `small-body` variant).
-*         - Example: `viraTheme.colors['vira-blue-on-self-body']`: In light mode, a light blue background is
-*                   used (but darker than the small-body contrast level). (The foreground is a very
-*                   dark blue.)
-*    - `non-body`: Chose this for text or page elements that should be legible but are larger in size
-*         (>= 24px font size with normal font weight) or are not a part of normal body text.
-*
-*         - The color pair is chosen to ensure about Lc 60 contrast between the foreground and the
-*                   background.
-*         - Example: `viraTheme.colors['vira-red-foreground-non-body']`: In light mode, this has slightly
-*                   dark red foreground.
-*         - Example: `viraTheme.colors['vira-blue-on-self-non-body']`: In light mode, a light blue background
-*                   is used (but darker than the body contrast level). (The foreground is a very
-*                   dark blue.)
-*    - `header`: Chose this for text or page elements that are heading or heading sized elements (>=24px
-*         bolded text or >=36px normal weight text).
-*
-*         - The color pair is chosen to ensure about Lc 45 contrast between the foreground and the
-*                   background.
-*         - Example: `viraTheme.colors['vira-red-foreground-header']`: In light mode, this has a very vibrant
-*                   red foreground.
-*         - Example: `viraTheme.colors['vira-blue-on-self-header']`: In light mode, a plain blue (not dark or
-*                   light) background is used. (The foreground is a very dark blue.)
-*    - `placeholder`: Chose this for text or page elements that are placeholders or disabled.
-*
-*         - The color pair is chosen to ensure about Lc 30 contrast between the foreground and the
-*                   background.
-*         - Example: `viraTheme.colors['vira-red-foreground-placeholder']`: In light mode, this has a light
-*                   red foreground.
-*         - Example: `viraTheme.colors['vira-blue-on-self-placeholder']`: In light mode, a dark blue
-*                   background is used. (The foreground is a very dark blue.)
-*    - `decoration`: Chose this for decorative page elements such as borders that, if not visible to the
-*         user (many users may not be able to distinguish this color pair's foreground from the
-*         background), do not reduce the usability of the page.
-*
-*         - The color pair is chosen to ensure about Lc 15 contrast between the foreground and the
-*                   background.
-*         - Example: `viraTheme.colors['vira-red-foreground-decoration']`: In light mode, this has a very
-*                   light red foreground.
-*         - Example: `viraTheme.colors['vira-blue-on-self-decoration']`: In light mode, a darker blue
-*                   background is used. (The foreground is a very dark blue.)
-*    - `invisible`: Choose this for decorative elements that are even harder-to-see (dimmer) than
-*         `decoration` elements. The foreground and background colors in a color pair in this
-*         contrast level should be treated as indistinguishable from each other to most of the
-*         human population.
-*
-*         - The color pair is chosen to ensure Lc 0 contrast between the foreground and the background.
-*         - Example: `viraTheme.colors['vira-red-foreground-invisible']`: In light mode, this has an
-*                   extremely light red foreground, essentially a pale pink.
-*         - Example: `viraTheme.colors['vira-blue-on-self-invisible']`: In light mode, an extremely dark blue
-*                   background is used. (The foreground is a very dark blue.)
-*
-*    There are also auxiliary contrast levels available which do not correspond to any specific
-*    element usage on a page:
-*
-*    - `highest-contrast`: Maximum possible contrast between the foreground and background (from the
-*         color palette). In many color pairs, this will be the same as the `small-body` contrast
-*         level.
-*    - `lowest-contrast`: Minimum possible contrast between the foreground and background (from the
-*         color palette). In many color pairs, this will be the same as the `invisible` contrast
-*         level.
-*
-* ## Examples
-*
-* To style an error message (red body text):
-*
-* ```css
-* color: ${viraTheme.colors['vira-red-foreground-body'].foreground.value};
-* ```
-*
-* To style a green banner with white text (in light mode) and black text (in dark mode):
-*
-* ```css
-* .banner {
-*     ${colorCss(viraTheme.colors['vira-green-behind-bg-body'])};
-* }
-* ```
-*
-* `viraThemeByKeys` for structured access:
-*
-* ```css
-* color: ${viraThemeByKeys.red.foreground.body.foreground.value};
-* ```
-*
-* @category Color
-*/
-var viraTheme = defineColorTheme({
-	foreground: "black",
-	background: viraLightModeBackground,
-	prefix: "vira"
-}, {
-	"vira-red-foreground-highest-contrast": { foreground: viraColorPalette["vira-red-1000"] },
-	"vira-red-foreground-small-body": { foreground: viraColorPalette["vira-red-800"] },
-	"vira-red-foreground-body": { foreground: viraColorPalette["vira-red-600"] },
-	"vira-red-foreground-non-body": { foreground: viraColorPalette["vira-red-500"] },
-	"vira-red-foreground-header": { foreground: viraColorPalette["vira-red-400"] },
-	"vira-red-foreground-placeholder": { foreground: viraColorPalette["vira-red-300"] },
-	"vira-red-foreground-decoration": { foreground: viraColorPalette["vira-red-200"] },
-	"vira-red-foreground-invisible": { foreground: viraColorPalette["vira-red-100"] },
-	"vira-red-foreground-lowest-contrast": { foreground: viraColorPalette["vira-red-50"] },
-	"vira-red-behind-bg-highest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-red-1000"]
-	},
-	"vira-red-behind-bg-small-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-red-700"]
-	},
-	"vira-red-behind-bg-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-red-600"]
-	},
-	"vira-red-behind-bg-non-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-red-500"]
-	},
-	"vira-red-behind-bg-header": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-red-400"]
-	},
-	"vira-red-behind-bg-placeholder": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-red-300"]
-	},
-	"vira-red-behind-bg-decoration": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-red-200"]
-	},
-	"vira-red-behind-bg-invisible": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-red-100"]
-	},
-	"vira-red-behind-bg-lowest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-red-50"]
-	},
-	"vira-red-behind-fg-highest-contrast": { background: viraColorPalette["vira-red-50"] },
-	"vira-red-behind-fg-small-body": { background: viraColorPalette["vira-red-100"] },
-	"vira-red-behind-fg-body": { background: viraColorPalette["vira-red-200"] },
-	"vira-red-behind-fg-non-body": { background: viraColorPalette["vira-red-300"] },
-	"vira-red-behind-fg-header": { background: viraColorPalette["vira-red-400"] },
-	"vira-red-behind-fg-placeholder": { background: viraColorPalette["vira-red-500"] },
-	"vira-red-behind-fg-decoration": { background: viraColorPalette["vira-red-600"] },
-	"vira-red-behind-fg-invisible": { background: viraColorPalette["vira-red-800"] },
-	"vira-red-behind-fg-lowest-contrast": { background: viraColorPalette["vira-red-1000"] },
-	"vira-red-on-self-highest-contrast": {
-		foreground: viraColorPalette["vira-red-1000"],
-		background: viraColorPalette["vira-red-50"]
-	},
-	"vira-red-on-self-small-body": {
-		foreground: viraColorPalette["vira-red-800"],
-		background: viraColorPalette["vira-red-50"]
-	},
-	"vira-red-on-self-body": {
-		foreground: viraColorPalette["vira-red-700"],
-		background: viraColorPalette["vira-red-100"]
-	},
-	"vira-red-on-self-non-body": {
-		foreground: viraColorPalette["vira-red-700"],
-		background: viraColorPalette["vira-red-200"]
-	},
-	"vira-red-on-self-header": {
-		foreground: viraColorPalette["vira-red-800"],
-		background: viraColorPalette["vira-red-350"]
-	},
-	"vira-red-on-self-placeholder": {
-		foreground: viraColorPalette["vira-red-800"],
-		background: viraColorPalette["vira-red-400"]
-	},
-	"vira-red-on-self-decoration": {
-		foreground: viraColorPalette["vira-red-800"],
-		background: viraColorPalette["vira-red-600"]
-	},
-	"vira-red-on-self-invisible": {
-		foreground: viraColorPalette["vira-red-800"],
-		background: viraColorPalette["vira-red-700"]
-	},
-	"vira-red-on-self-lowest-contrast": {
-		foreground: viraColorPalette["vira-red-800"],
-		background: viraColorPalette["vira-red-750"]
-	},
-	"vira-yellow-foreground-highest-contrast": { foreground: viraColorPalette["vira-yellow-1000"] },
-	"vira-yellow-foreground-small-body": { foreground: viraColorPalette["vira-yellow-900"] },
-	"vira-yellow-foreground-body": { foreground: viraColorPalette["vira-yellow-700"] },
-	"vira-yellow-foreground-non-body": { foreground: viraColorPalette["vira-yellow-600"] },
-	"vira-yellow-foreground-header": { foreground: viraColorPalette["vira-yellow-550"] },
-	"vira-yellow-foreground-placeholder": { foreground: viraColorPalette["vira-yellow-400"] },
-	"vira-yellow-foreground-decoration": { foreground: viraColorPalette["vira-yellow-350"] },
-	"vira-yellow-foreground-invisible": { foreground: viraColorPalette["vira-yellow-300"] },
-	"vira-yellow-foreground-lowest-contrast": { foreground: viraColorPalette["vira-yellow-50"] },
-	"vira-yellow-behind-bg-highest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-yellow-1000"]
-	},
-	"vira-yellow-behind-bg-small-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-yellow-800"]
-	},
-	"vira-yellow-behind-bg-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-yellow-700"]
-	},
-	"vira-yellow-behind-bg-non-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-yellow-600"]
-	},
-	"vira-yellow-behind-bg-header": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-yellow-500"]
-	},
-	"vira-yellow-behind-bg-placeholder": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-yellow-400"]
-	},
-	"vira-yellow-behind-bg-decoration": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-yellow-350"]
-	},
-	"vira-yellow-behind-bg-invisible": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-yellow-100"]
-	},
-	"vira-yellow-behind-bg-lowest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-yellow-50"]
-	},
-	"vira-yellow-behind-fg-highest-contrast": { background: viraColorPalette["vira-yellow-50"] },
-	"vira-yellow-behind-fg-small-body": { background: viraColorPalette["vira-yellow-200"] },
-	"vira-yellow-behind-fg-body": { background: viraColorPalette["vira-yellow-350"] },
-	"vira-yellow-behind-fg-non-body": { background: viraColorPalette["vira-yellow-400"] },
-	"vira-yellow-behind-fg-header": { background: viraColorPalette["vira-yellow-550"] },
-	"vira-yellow-behind-fg-placeholder": { background: viraColorPalette["vira-yellow-600"] },
-	"vira-yellow-behind-fg-decoration": { background: viraColorPalette["vira-yellow-700"] },
-	"vira-yellow-behind-fg-invisible": { background: viraColorPalette["vira-yellow-800"] },
-	"vira-yellow-behind-fg-lowest-contrast": { background: viraColorPalette["vira-yellow-1000"] },
-	"vira-yellow-on-self-highest-contrast": {
-		foreground: viraColorPalette["vira-yellow-1000"],
-		background: viraColorPalette["vira-yellow-50"]
-	},
-	"vira-yellow-on-self-small-body": {
-		foreground: viraColorPalette["vira-yellow-900"],
-		background: viraColorPalette["vira-yellow-100"]
-	},
-	"vira-yellow-on-self-body": {
-		foreground: viraColorPalette["vira-yellow-800"],
-		background: viraColorPalette["vira-yellow-200"]
-	},
-	"vira-yellow-on-self-non-body": {
-		foreground: viraColorPalette["vira-yellow-800"],
-		background: viraColorPalette["vira-yellow-350"]
-	},
-	"vira-yellow-on-self-header": {
-		foreground: viraColorPalette["vira-yellow-800"],
-		background: viraColorPalette["vira-yellow-500"]
-	},
-	"vira-yellow-on-self-placeholder": {
-		foreground: viraColorPalette["vira-yellow-800"],
-		background: viraColorPalette["vira-yellow-550"]
-	},
-	"vira-yellow-on-self-decoration": {
-		foreground: viraColorPalette["vira-yellow-800"],
-		background: viraColorPalette["vira-yellow-600"]
-	},
-	"vira-yellow-on-self-invisible": {
-		foreground: viraColorPalette["vira-yellow-800"],
-		background: viraColorPalette["vira-yellow-700"]
-	},
-	"vira-yellow-on-self-lowest-contrast": {
-		foreground: viraColorPalette["vira-yellow-800"],
-		background: viraColorPalette["vira-yellow-750"]
-	},
-	"vira-green-foreground-highest-contrast": { foreground: viraColorPalette["vira-green-1000"] },
-	"vira-green-foreground-small-body": { foreground: viraColorPalette["vira-green-800"] },
-	"vira-green-foreground-body": { foreground: viraColorPalette["vira-green-750"] },
-	"vira-green-foreground-non-body": { foreground: viraColorPalette["vira-green-600"] },
-	"vira-green-foreground-header": { foreground: viraColorPalette["vira-green-500"] },
-	"vira-green-foreground-placeholder": { foreground: viraColorPalette["vira-green-450"] },
-	"vira-green-foreground-decoration": { foreground: viraColorPalette["vira-green-400"] },
-	"vira-green-foreground-invisible": { foreground: viraColorPalette["vira-green-200"] },
-	"vira-green-foreground-lowest-contrast": { foreground: viraColorPalette["vira-green-50"] },
-	"vira-green-behind-bg-highest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-green-1000"]
-	},
-	"vira-green-behind-bg-small-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-green-800"]
-	},
-	"vira-green-behind-bg-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-green-700"]
-	},
-	"vira-green-behind-bg-non-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-green-500"]
-	},
-	"vira-green-behind-bg-header": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-green-450"]
-	},
-	"vira-green-behind-bg-placeholder": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-green-400"]
-	},
-	"vira-green-behind-bg-decoration": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-green-300"]
-	},
-	"vira-green-behind-bg-invisible": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-green-200"]
-	},
-	"vira-green-behind-bg-lowest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-green-50"]
-	},
-	"vira-green-behind-fg-highest-contrast": { background: viraColorPalette["vira-green-50"] },
-	"vira-green-behind-fg-small-body": { background: viraColorPalette["vira-green-200"] },
-	"vira-green-behind-fg-body": { background: viraColorPalette["vira-green-400"] },
-	"vira-green-behind-fg-non-body": { background: viraColorPalette["vira-green-450"] },
-	"vira-green-behind-fg-header": { background: viraColorPalette["vira-green-500"] },
-	"vira-green-behind-fg-placeholder": { background: viraColorPalette["vira-green-600"] },
-	"vira-green-behind-fg-decoration": { background: viraColorPalette["vira-green-700"] },
-	"vira-green-behind-fg-invisible": { background: viraColorPalette["vira-green-900"] },
-	"vira-green-behind-fg-lowest-contrast": { background: viraColorPalette["vira-green-1000"] },
-	"vira-green-on-self-highest-contrast": {
-		foreground: viraColorPalette["vira-green-1000"],
-		background: viraColorPalette["vira-green-50"]
-	},
-	"vira-green-on-self-small-body": {
-		foreground: viraColorPalette["vira-green-850"],
-		background: viraColorPalette["vira-green-100"]
-	},
-	"vira-green-on-self-body": {
-		foreground: viraColorPalette["vira-green-800"],
-		background: viraColorPalette["vira-green-200"]
-	},
-	"vira-green-on-self-non-body": {
-		foreground: viraColorPalette["vira-green-850"],
-		background: viraColorPalette["vira-green-400"]
-	},
-	"vira-green-on-self-header": {
-		foreground: viraColorPalette["vira-green-850"],
-		background: viraColorPalette["vira-green-450"]
-	},
-	"vira-green-on-self-placeholder": {
-		foreground: viraColorPalette["vira-green-850"],
-		background: viraColorPalette["vira-green-500"]
-	},
-	"vira-green-on-self-decoration": {
-		foreground: viraColorPalette["vira-green-850"],
-		background: viraColorPalette["vira-green-700"]
-	},
-	"vira-green-on-self-invisible": {
-		foreground: viraColorPalette["vira-green-850"],
-		background: viraColorPalette["vira-green-750"]
-	},
-	"vira-green-on-self-lowest-contrast": {
-		foreground: viraColorPalette["vira-green-850"],
-		background: viraColorPalette["vira-green-800"]
-	},
-	"vira-teal-foreground-highest-contrast": { foreground: viraColorPalette["vira-teal-1000"] },
-	"vira-teal-foreground-small-body": { foreground: viraColorPalette["vira-teal-900"] },
-	"vira-teal-foreground-body": { foreground: viraColorPalette["vira-teal-800"] },
-	"vira-teal-foreground-non-body": { foreground: viraColorPalette["vira-teal-600"] },
-	"vira-teal-foreground-header": { foreground: viraColorPalette["vira-teal-500"] },
-	"vira-teal-foreground-placeholder": { foreground: viraColorPalette["vira-teal-400"] },
-	"vira-teal-foreground-decoration": { foreground: viraColorPalette["vira-teal-300"] },
-	"vira-teal-foreground-invisible": { foreground: viraColorPalette["vira-teal-200"] },
-	"vira-teal-foreground-lowest-contrast": { foreground: viraColorPalette["vira-teal-50"] },
-	"vira-teal-behind-bg-highest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-teal-1000"]
-	},
-	"vira-teal-behind-bg-small-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-teal-800"]
-	},
-	"vira-teal-behind-bg-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-teal-700"]
-	},
-	"vira-teal-behind-bg-non-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-teal-600"]
-	},
-	"vira-teal-behind-bg-header": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-teal-450"]
-	},
-	"vira-teal-behind-bg-placeholder": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-teal-400"]
-	},
-	"vira-teal-behind-bg-decoration": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-teal-300"]
-	},
-	"vira-teal-behind-bg-invisible": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-teal-200"]
-	},
-	"vira-teal-behind-bg-lowest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-teal-50"]
-	},
-	"vira-teal-behind-fg-highest-contrast": { background: viraColorPalette["vira-teal-50"] },
-	"vira-teal-behind-fg-small-body": { background: viraColorPalette["vira-teal-200"] },
-	"vira-teal-behind-fg-body": { background: viraColorPalette["vira-teal-300"] },
-	"vira-teal-behind-fg-non-body": { background: viraColorPalette["vira-teal-400"] },
-	"vira-teal-behind-fg-header": { background: viraColorPalette["vira-teal-500"] },
-	"vira-teal-behind-fg-placeholder": { background: viraColorPalette["vira-teal-600"] },
-	"vira-teal-behind-fg-decoration": { background: viraColorPalette["vira-teal-750"] },
-	"vira-teal-behind-fg-invisible": { background: viraColorPalette["vira-teal-900"] },
-	"vira-teal-behind-fg-lowest-contrast": { background: viraColorPalette["vira-teal-1000"] },
-	"vira-teal-on-self-highest-contrast": {
-		foreground: viraColorPalette["vira-teal-1000"],
-		background: viraColorPalette["vira-teal-50"]
-	},
-	"vira-teal-on-self-small-body": {
-		foreground: viraColorPalette["vira-teal-850"],
-		background: viraColorPalette["vira-teal-50"]
-	},
-	"vira-teal-on-self-body": {
-		foreground: viraColorPalette["vira-teal-850"],
-		background: viraColorPalette["vira-teal-200"]
-	},
-	"vira-teal-on-self-non-body": {
-		foreground: viraColorPalette["vira-teal-850"],
-		background: viraColorPalette["vira-teal-300"]
-	},
-	"vira-teal-on-self-header": {
-		foreground: viraColorPalette["vira-teal-850"],
-		background: viraColorPalette["vira-teal-400"]
-	},
-	"vira-teal-on-self-placeholder": {
-		foreground: viraColorPalette["vira-teal-850"],
-		background: viraColorPalette["vira-teal-500"]
-	},
-	"vira-teal-on-self-decoration": {
-		foreground: viraColorPalette["vira-teal-850"],
-		background: viraColorPalette["vira-teal-700"]
-	},
-	"vira-teal-on-self-invisible": {
-		foreground: viraColorPalette["vira-teal-850"],
-		background: viraColorPalette["vira-teal-750"]
-	},
-	"vira-teal-on-self-lowest-contrast": {
-		foreground: viraColorPalette["vira-teal-850"],
-		background: viraColorPalette["vira-teal-800"]
-	},
-	"vira-blue-foreground-highest-contrast": { foreground: viraColorPalette["vira-blue-1000"] },
-	"vira-blue-foreground-small-body": { foreground: viraColorPalette["vira-blue-900"] },
-	"vira-blue-foreground-body": { foreground: viraColorPalette["vira-blue-800"] },
-	"vira-blue-foreground-non-body": { foreground: viraColorPalette["vira-blue-500"] },
-	"vira-blue-foreground-header": { foreground: viraColorPalette["vira-blue-450"] },
-	"vira-blue-foreground-placeholder": { foreground: viraColorPalette["vira-blue-400"] },
-	"vira-blue-foreground-decoration": { foreground: viraColorPalette["vira-blue-300"] },
-	"vira-blue-foreground-invisible": { foreground: viraColorPalette["vira-blue-200"] },
-	"vira-blue-foreground-lowest-contrast": { foreground: viraColorPalette["vira-blue-50"] },
-	"vira-blue-behind-bg-highest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-blue-1000"]
-	},
-	"vira-blue-behind-bg-small-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-blue-800"]
-	},
-	"vira-blue-behind-bg-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-blue-600"]
-	},
-	"vira-blue-behind-bg-non-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-blue-500"]
-	},
-	"vira-blue-behind-bg-header": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-blue-450"]
-	},
-	"vira-blue-behind-bg-placeholder": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-blue-400"]
-	},
-	"vira-blue-behind-bg-decoration": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-blue-300"]
-	},
-	"vira-blue-behind-bg-invisible": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-blue-200"]
-	},
-	"vira-blue-behind-bg-lowest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-blue-50"]
-	},
-	"vira-blue-behind-fg-highest-contrast": { background: viraColorPalette["vira-blue-50"] },
-	"vira-blue-behind-fg-small-body": { background: viraColorPalette["vira-blue-200"] },
-	"vira-blue-behind-fg-body": { background: viraColorPalette["vira-blue-300"] },
-	"vira-blue-behind-fg-non-body": { background: viraColorPalette["vira-blue-400"] },
-	"vira-blue-behind-fg-header": { background: viraColorPalette["vira-blue-450"] },
-	"vira-blue-behind-fg-placeholder": { background: viraColorPalette["vira-blue-500"] },
-	"vira-blue-behind-fg-decoration": { background: viraColorPalette["vira-blue-700"] },
-	"vira-blue-behind-fg-invisible": { background: viraColorPalette["vira-blue-900"] },
-	"vira-blue-behind-fg-lowest-contrast": { background: viraColorPalette["vira-blue-1000"] },
-	"vira-blue-on-self-highest-contrast": {
-		foreground: viraColorPalette["vira-blue-1000"],
-		background: viraColorPalette["vira-blue-50"]
-	},
-	"vira-blue-on-self-small-body": {
-		foreground: viraColorPalette["vira-blue-850"],
-		background: viraColorPalette["vira-blue-50"]
-	},
-	"vira-blue-on-self-body": {
-		foreground: viraColorPalette["vira-blue-850"],
-		background: viraColorPalette["vira-blue-200"]
-	},
-	"vira-blue-on-self-non-body": {
-		foreground: viraColorPalette["vira-blue-700"],
-		background: viraColorPalette["vira-blue-200"]
-	},
-	"vira-blue-on-self-header": {
-		foreground: viraColorPalette["vira-blue-700"],
-		background: viraColorPalette["vira-blue-300"]
-	},
-	"vira-blue-on-self-placeholder": {
-		foreground: viraColorPalette["vira-blue-850"],
-		background: viraColorPalette["vira-blue-450"]
-	},
-	"vira-blue-on-self-decoration": {
-		foreground: viraColorPalette["vira-blue-850"],
-		background: viraColorPalette["vira-blue-600"]
-	},
-	"vira-blue-on-self-invisible": {
-		foreground: viraColorPalette["vira-blue-850"],
-		background: viraColorPalette["vira-blue-700"]
-	},
-	"vira-blue-on-self-lowest-contrast": {
-		foreground: viraColorPalette["vira-blue-850"],
-		background: viraColorPalette["vira-blue-800"]
-	},
-	"vira-brand-foreground-highest-contrast": { foreground: viraColorPalette["vira-brand-1000"] },
-	"vira-brand-foreground-small-body": { foreground: viraColorPalette["vira-brand-900"] },
-	"vira-brand-foreground-body": { foreground: viraColorPalette["vira-brand-800"] },
-	"vira-brand-foreground-non-body": { foreground: viraColorPalette["vira-brand-500"] },
-	"vira-brand-foreground-header": { foreground: viraColorPalette["vira-brand-450"] },
-	"vira-brand-foreground-placeholder": { foreground: viraColorPalette["vira-brand-400"] },
-	"vira-brand-foreground-decoration": { foreground: viraColorPalette["vira-brand-300"] },
-	"vira-brand-foreground-invisible": { foreground: viraColorPalette["vira-brand-200"] },
-	"vira-brand-foreground-lowest-contrast": { foreground: viraColorPalette["vira-brand-50"] },
-	"vira-brand-behind-bg-highest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-brand-1000"]
-	},
-	"vira-brand-behind-bg-small-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-brand-800"]
-	},
-	"vira-brand-behind-bg-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-brand-600"]
-	},
-	"vira-brand-behind-bg-non-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-brand-500"]
-	},
-	"vira-brand-behind-bg-header": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-brand-450"]
-	},
-	"vira-brand-behind-bg-placeholder": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-brand-400"]
-	},
-	"vira-brand-behind-bg-decoration": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-brand-300"]
-	},
-	"vira-brand-behind-bg-invisible": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-brand-200"]
-	},
-	"vira-brand-behind-bg-lowest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-brand-50"]
-	},
-	"vira-brand-behind-fg-highest-contrast": { background: viraColorPalette["vira-brand-50"] },
-	"vira-brand-behind-fg-small-body": { background: viraColorPalette["vira-brand-200"] },
-	"vira-brand-behind-fg-body": { background: viraColorPalette["vira-brand-300"] },
-	"vira-brand-behind-fg-non-body": { background: viraColorPalette["vira-brand-400"] },
-	"vira-brand-behind-fg-header": { background: viraColorPalette["vira-brand-450"] },
-	"vira-brand-behind-fg-placeholder": { background: viraColorPalette["vira-brand-500"] },
-	"vira-brand-behind-fg-decoration": { background: viraColorPalette["vira-brand-700"] },
-	"vira-brand-behind-fg-invisible": { background: viraColorPalette["vira-brand-900"] },
-	"vira-brand-behind-fg-lowest-contrast": { background: viraColorPalette["vira-brand-1000"] },
-	"vira-brand-on-self-highest-contrast": {
-		foreground: viraColorPalette["vira-brand-1000"],
-		background: viraColorPalette["vira-brand-50"]
-	},
-	"vira-brand-on-self-small-body": {
-		foreground: viraColorPalette["vira-brand-850"],
-		background: viraColorPalette["vira-brand-50"]
-	},
-	"vira-brand-on-self-body": {
-		foreground: viraColorPalette["vira-brand-850"],
-		background: viraColorPalette["vira-brand-200"]
-	},
-	"vira-brand-on-self-non-body": {
-		foreground: viraColorPalette["vira-brand-700"],
-		background: viraColorPalette["vira-brand-200"]
-	},
-	"vira-brand-on-self-header": {
-		foreground: viraColorPalette["vira-brand-700"],
-		background: viraColorPalette["vira-brand-300"]
-	},
-	"vira-brand-on-self-placeholder": {
-		foreground: viraColorPalette["vira-brand-850"],
-		background: viraColorPalette["vira-brand-450"]
-	},
-	"vira-brand-on-self-decoration": {
-		foreground: viraColorPalette["vira-brand-850"],
-		background: viraColorPalette["vira-brand-600"]
-	},
-	"vira-brand-on-self-invisible": {
-		foreground: viraColorPalette["vira-brand-850"],
-		background: viraColorPalette["vira-brand-700"]
-	},
-	"vira-brand-on-self-lowest-contrast": {
-		foreground: viraColorPalette["vira-brand-850"],
-		background: viraColorPalette["vira-brand-800"]
-	},
-	"vira-purple-foreground-highest-contrast": { foreground: viraColorPalette["vira-purple-1000"] },
-	"vira-purple-foreground-small-body": { foreground: viraColorPalette["vira-purple-800"] },
-	"vira-purple-foreground-body": { foreground: viraColorPalette["vira-purple-600"] },
-	"vira-purple-foreground-non-body": { foreground: viraColorPalette["vira-purple-400"] },
-	"vira-purple-foreground-header": { foreground: viraColorPalette["vira-purple-350"] },
-	"vira-purple-foreground-placeholder": { foreground: viraColorPalette["vira-purple-300"] },
-	"vira-purple-foreground-decoration": { foreground: viraColorPalette["vira-purple-200"] },
-	"vira-purple-foreground-invisible": { foreground: viraColorPalette["vira-purple-100"] },
-	"vira-purple-foreground-lowest-contrast": { foreground: viraColorPalette["vira-purple-50"] },
-	"vira-purple-behind-bg-highest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-purple-1000"]
-	},
-	"vira-purple-behind-bg-small-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-purple-800"]
-	},
-	"vira-purple-behind-bg-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-purple-500"]
-	},
-	"vira-purple-behind-bg-non-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-purple-400"]
-	},
-	"vira-purple-behind-bg-header": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-purple-300"]
-	},
-	"vira-purple-behind-bg-placeholder": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-purple-250"]
-	},
-	"vira-purple-behind-bg-decoration": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-purple-200"]
-	},
-	"vira-purple-behind-bg-invisible": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-purple-100"]
-	},
-	"vira-purple-behind-bg-lowest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-purple-50"]
-	},
-	"vira-purple-behind-fg-highest-contrast": { background: viraColorPalette["vira-purple-50"] },
-	"vira-purple-behind-fg-small-body": { background: viraColorPalette["vira-purple-100"] },
-	"vira-purple-behind-fg-body": { background: viraColorPalette["vira-purple-200"] },
-	"vira-purple-behind-fg-non-body": { background: viraColorPalette["vira-purple-300"] },
-	"vira-purple-behind-fg-header": { background: viraColorPalette["vira-purple-350"] },
-	"vira-purple-behind-fg-placeholder": { background: viraColorPalette["vira-purple-400"] },
-	"vira-purple-behind-fg-decoration": { background: viraColorPalette["vira-purple-600"] },
-	"vira-purple-behind-fg-invisible": { background: viraColorPalette["vira-purple-800"] },
-	"vira-purple-behind-fg-lowest-contrast": { background: viraColorPalette["vira-purple-1000"] },
-	"vira-purple-on-self-highest-contrast": {
-		foreground: viraColorPalette["vira-purple-1000"],
-		background: viraColorPalette["vira-purple-50"]
-	},
-	"vira-purple-on-self-small-body": {
-		foreground: viraColorPalette["vira-purple-850"],
-		background: viraColorPalette["vira-purple-50"]
-	},
-	"vira-purple-on-self-body": {
-		foreground: viraColorPalette["vira-purple-800"],
-		background: viraColorPalette["vira-purple-100"]
-	},
-	"vira-purple-on-self-non-body": {
-		foreground: viraColorPalette["vira-purple-800"],
-		background: viraColorPalette["vira-purple-200"]
-	},
-	"vira-purple-on-self-header": {
-		foreground: viraColorPalette["vira-purple-850"],
-		background: viraColorPalette["vira-purple-300"]
-	},
-	"vira-purple-on-self-placeholder": {
-		foreground: viraColorPalette["vira-purple-850"],
-		background: viraColorPalette["vira-purple-400"]
-	},
-	"vira-purple-on-self-decoration": {
-		foreground: viraColorPalette["vira-purple-850"],
-		background: viraColorPalette["vira-purple-500"]
-	},
-	"vira-purple-on-self-invisible": {
-		foreground: viraColorPalette["vira-purple-850"],
-		background: viraColorPalette["vira-purple-700"]
-	},
-	"vira-purple-on-self-lowest-contrast": {
-		foreground: viraColorPalette["vira-purple-850"],
-		background: viraColorPalette["vira-purple-800"]
-	},
-	"vira-pink-foreground-highest-contrast": { foreground: viraColorPalette["vira-pink-1000"] },
-	"vira-pink-foreground-small-body": { foreground: viraColorPalette["vira-pink-900"] },
-	"vira-pink-foreground-body": { foreground: viraColorPalette["vira-pink-700"] },
-	"vira-pink-foreground-non-body": { foreground: viraColorPalette["vira-pink-600"] },
-	"vira-pink-foreground-header": { foreground: viraColorPalette["vira-pink-450"] },
-	"vira-pink-foreground-placeholder": { foreground: viraColorPalette["vira-pink-400"] },
-	"vira-pink-foreground-decoration": { foreground: viraColorPalette["vira-pink-300"] },
-	"vira-pink-foreground-invisible": { foreground: viraColorPalette["vira-pink-200"] },
-	"vira-pink-foreground-lowest-contrast": { foreground: viraColorPalette["vira-pink-50"] },
-	"vira-pink-behind-bg-highest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-pink-1000"]
-	},
-	"vira-pink-behind-bg-small-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-pink-800"]
-	},
-	"vira-pink-behind-bg-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-pink-700"]
-	},
-	"vira-pink-behind-bg-non-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-pink-500"]
-	},
-	"vira-pink-behind-bg-header": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-pink-450"]
-	},
-	"vira-pink-behind-bg-placeholder": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-pink-400"]
-	},
-	"vira-pink-behind-bg-decoration": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-pink-300"]
-	},
-	"vira-pink-behind-bg-invisible": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-pink-100"]
-	},
-	"vira-pink-behind-bg-lowest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-pink-50"]
-	},
-	"vira-pink-behind-fg-highest-contrast": { background: viraColorPalette["vira-pink-50"] },
-	"vira-pink-behind-fg-small-body": { background: viraColorPalette["vira-pink-100"] },
-	"vira-pink-behind-fg-body": { background: viraColorPalette["vira-pink-300"] },
-	"vira-pink-behind-fg-non-body": { background: viraColorPalette["vira-pink-400"] },
-	"vira-pink-behind-fg-header": { background: viraColorPalette["vira-pink-450"] },
-	"vira-pink-behind-fg-placeholder": { background: viraColorPalette["vira-pink-600"] },
-	"vira-pink-behind-fg-decoration": { background: viraColorPalette["vira-pink-800"] },
-	"vira-pink-behind-fg-invisible": { background: viraColorPalette["vira-pink-900"] },
-	"vira-pink-behind-fg-lowest-contrast": { background: viraColorPalette["vira-pink-1000"] },
-	"vira-pink-on-self-highest-contrast": {
-		foreground: viraColorPalette["vira-pink-1000"],
-		background: viraColorPalette["vira-pink-50"]
-	},
-	"vira-pink-on-self-small-body": {
-		foreground: viraColorPalette["vira-pink-900"],
-		background: viraColorPalette["vira-pink-100"]
-	},
-	"vira-pink-on-self-body": {
-		foreground: viraColorPalette["vira-pink-900"],
-		background: viraColorPalette["vira-pink-200"]
-	},
-	"vira-pink-on-self-non-body": {
-		foreground: viraColorPalette["vira-pink-900"],
-		background: viraColorPalette["vira-pink-300"]
-	},
-	"vira-pink-on-self-header": {
-		foreground: viraColorPalette["vira-pink-900"],
-		background: viraColorPalette["vira-pink-400"]
-	},
-	"vira-pink-on-self-placeholder": {
-		foreground: viraColorPalette["vira-pink-900"],
-		background: viraColorPalette["vira-pink-500"]
-	},
-	"vira-pink-on-self-decoration": {
-		foreground: viraColorPalette["vira-pink-900"],
-		background: viraColorPalette["vira-pink-700"]
-	},
-	"vira-pink-on-self-invisible": {
-		foreground: viraColorPalette["vira-pink-900"],
-		background: viraColorPalette["vira-pink-800"]
-	},
-	"vira-pink-on-self-lowest-contrast": {
-		foreground: viraColorPalette["vira-pink-900"],
-		background: viraColorPalette["vira-pink-850"]
-	},
-	"vira-grey-foreground-highest-contrast": { foreground: viraColorPalette["vira-grey-1000"] },
-	"vira-grey-foreground-small-body": { foreground: viraColorPalette["vira-grey-750"] },
-	"vira-grey-foreground-body": { foreground: viraColorPalette["vira-grey-550"] },
-	"vira-grey-foreground-non-body": { foreground: viraColorPalette["vira-grey-500"] },
-	"vira-grey-foreground-header": { foreground: viraColorPalette["vira-grey-450"] },
-	"vira-grey-foreground-placeholder": { foreground: viraColorPalette["vira-grey-400"] },
-	"vira-grey-foreground-decoration": { foreground: viraColorPalette["vira-grey-300"] },
-	"vira-grey-foreground-invisible": { foreground: viraColorPalette["vira-grey-100"] },
-	"vira-grey-foreground-lowest-contrast": { foreground: viraColorPalette["vira-grey-50"] },
-	"vira-grey-behind-bg-highest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-grey-1000"]
-	},
-	"vira-grey-behind-bg-small-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-grey-600"]
-	},
-	"vira-grey-behind-bg-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-grey-550"]
-	},
-	"vira-grey-behind-bg-non-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-grey-450"]
-	},
-	"vira-grey-behind-bg-header": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-grey-400"]
-	},
-	"vira-grey-behind-bg-placeholder": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-grey-350"]
-	},
-	"vira-grey-behind-bg-decoration": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-grey-300"]
-	},
-	"vira-grey-behind-bg-invisible": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-grey-100"]
-	},
-	"vira-grey-behind-bg-lowest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-grey-50"]
-	},
-	"vira-grey-behind-fg-highest-contrast": { background: viraColorPalette["vira-grey-50"] },
-	"vira-grey-behind-fg-small-body": { background: viraColorPalette["vira-grey-100"] },
-	"vira-grey-behind-fg-body": { background: viraColorPalette["vira-grey-300"] },
-	"vira-grey-behind-fg-non-body": { background: viraColorPalette["vira-grey-400"] },
-	"vira-grey-behind-fg-header": { background: viraColorPalette["vira-grey-450"] },
-	"vira-grey-behind-fg-placeholder": { background: viraColorPalette["vira-grey-500"] },
-	"vira-grey-behind-fg-decoration": { background: viraColorPalette["vira-grey-550"] },
-	"vira-grey-behind-fg-invisible": { background: viraColorPalette["vira-grey-600"] },
-	"vira-grey-behind-fg-lowest-contrast": { background: viraColorPalette["vira-grey-1000"] },
-	"vira-grey-on-self-highest-contrast": {
-		foreground: viraColorPalette["vira-grey-1000"],
-		background: viraColorPalette["vira-grey-50"]
-	},
-	"vira-grey-on-self-small-body": {
-		foreground: viraColorPalette["vira-grey-650"],
-		background: viraColorPalette["vira-grey-50"]
-	},
-	"vira-grey-on-self-body": {
-		foreground: viraColorPalette["vira-grey-600"],
-		background: viraColorPalette["vira-grey-200"]
-	},
-	"vira-grey-on-self-non-body": {
-		foreground: viraColorPalette["vira-grey-750"],
-		background: viraColorPalette["vira-grey-350"]
-	},
-	"vira-grey-on-self-header": {
-		foreground: viraColorPalette["vira-grey-650"],
-		background: viraColorPalette["vira-grey-400"]
-	},
-	"vira-grey-on-self-placeholder": {
-		foreground: viraColorPalette["vira-grey-650"],
-		background: viraColorPalette["vira-grey-450"]
-	},
-	"vira-grey-on-self-decoration": {
-		foreground: viraColorPalette["vira-grey-650"],
-		background: viraColorPalette["vira-grey-500"]
-	},
-	"vira-grey-on-self-invisible": {
-		foreground: viraColorPalette["vira-grey-650"],
-		background: viraColorPalette["vira-grey-550"]
-	},
-	"vira-grey-on-self-lowest-contrast": {
-		foreground: viraColorPalette["vira-grey-650"],
-		background: viraColorPalette["vira-grey-600"]
-	},
-	"vira-tan-foreground-highest-contrast": { foreground: viraColorPalette["vira-tan-1000"] },
-	"vira-tan-foreground-small-body": { foreground: viraColorPalette["vira-tan-900"] },
-	"vira-tan-foreground-body": { foreground: viraColorPalette["vira-tan-700"] },
-	"vira-tan-foreground-non-body": { foreground: viraColorPalette["vira-tan-500"] },
-	"vira-tan-foreground-header": { foreground: viraColorPalette["vira-tan-450"] },
-	"vira-tan-foreground-placeholder": { foreground: viraColorPalette["vira-tan-400"] },
-	"vira-tan-foreground-decoration": { foreground: viraColorPalette["vira-tan-300"] },
-	"vira-tan-foreground-invisible": { foreground: viraColorPalette["vira-tan-200"] },
-	"vira-tan-foreground-lowest-contrast": { foreground: viraColorPalette["vira-tan-50"] },
-	"vira-tan-behind-bg-highest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-tan-1000"]
-	},
-	"vira-tan-behind-bg-small-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-tan-800"]
-	},
-	"vira-tan-behind-bg-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-tan-700"]
-	},
-	"vira-tan-behind-bg-non-body": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-tan-500"]
-	},
-	"vira-tan-behind-bg-header": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-tan-450"]
-	},
-	"vira-tan-behind-bg-placeholder": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-tan-400"]
-	},
-	"vira-tan-behind-bg-decoration": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-tan-300"]
-	},
-	"vira-tan-behind-bg-invisible": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-tan-100"]
-	},
-	"vira-tan-behind-bg-lowest-contrast": {
-		foreground: { refDefaultBackground: true },
-		background: viraColorPalette["vira-tan-50"]
-	},
-	"vira-tan-behind-fg-highest-contrast": { background: viraColorPalette["vira-tan-50"] },
-	"vira-tan-behind-fg-small-body": { background: viraColorPalette["vira-tan-200"] },
-	"vira-tan-behind-fg-body": { background: viraColorPalette["vira-tan-300"] },
-	"vira-tan-behind-fg-non-body": { background: viraColorPalette["vira-tan-400"] },
-	"vira-tan-behind-fg-header": { background: viraColorPalette["vira-tan-450"] },
-	"vira-tan-behind-fg-placeholder": { background: viraColorPalette["vira-tan-600"] },
-	"vira-tan-behind-fg-decoration": { background: viraColorPalette["vira-tan-700"] },
-	"vira-tan-behind-fg-invisible": { background: viraColorPalette["vira-tan-800"] },
-	"vira-tan-behind-fg-lowest-contrast": { background: viraColorPalette["vira-tan-1000"] },
-	"vira-tan-on-self-highest-contrast": {
-		foreground: viraColorPalette["vira-tan-1000"],
-		background: viraColorPalette["vira-tan-50"]
-	},
-	"vira-tan-on-self-small-body": {
-		foreground: viraColorPalette["vira-tan-850"],
-		background: viraColorPalette["vira-tan-50"]
-	},
-	"vira-tan-on-self-body": {
-		foreground: viraColorPalette["vira-tan-850"],
-		background: viraColorPalette["vira-tan-200"]
-	},
-	"vira-tan-on-self-non-body": {
-		foreground: viraColorPalette["vira-tan-850"],
-		background: viraColorPalette["vira-tan-300"]
-	},
-	"vira-tan-on-self-header": {
-		foreground: viraColorPalette["vira-tan-850"],
-		background: viraColorPalette["vira-tan-400"]
-	},
-	"vira-tan-on-self-placeholder": {
-		foreground: viraColorPalette["vira-tan-850"],
-		background: viraColorPalette["vira-tan-500"]
-	},
-	"vira-tan-on-self-decoration": {
-		foreground: viraColorPalette["vira-tan-850"],
-		background: viraColorPalette["vira-tan-600"]
-	},
-	"vira-tan-on-self-invisible": {
-		foreground: viraColorPalette["vira-tan-850"],
-		background: viraColorPalette["vira-tan-700"]
-	},
-	"vira-tan-on-self-lowest-contrast": {
-		foreground: viraColorPalette["vira-tan-850"],
-		background: viraColorPalette["vira-tan-800"]
-	},
-	"vira-disabled": {
-		foreground: viraColorPalette["vira-grey-400"],
-		background: viraColorPalette["vira-grey-300"]
-	}
-});
-/**
-* The page background color for {@link viraThemeDarkOverride}.
-*
-* @category Color
-*/
-var viraDarkModeBackground = "#1E1E1E";
-/**
-* Dark mode override for {@link viraTheme}.
-*
-* @category Color
-*/
-var viraThemeDarkOverride = defineColorThemeOverride(viraTheme, "dark", {
-	defaultOverride: {
-		foreground: "#EBEBEB",
-		background: viraDarkModeBackground
-	},
-	colorOverrides: {
-		"vira-red-foreground-highest-contrast": { foreground: viraColorPalette["vira-red-50"] },
-		"vira-red-foreground-small-body": { foreground: viraColorPalette["vira-red-100"] },
-		"vira-red-foreground-body": { foreground: viraColorPalette["vira-red-200"] },
-		"vira-red-foreground-non-body": { foreground: viraColorPalette["vira-red-300"] },
-		"vira-red-foreground-placeholder": { foreground: viraColorPalette["vira-red-500"] },
-		"vira-red-foreground-decoration": { foreground: viraColorPalette["vira-red-600"] },
-		"vira-red-foreground-invisible": { foreground: viraColorPalette["vira-red-800"] },
-		"vira-red-foreground-lowest-contrast": { foreground: viraColorPalette["vira-red-1000"] },
-		"vira-red-behind-bg-highest-contrast": { background: viraColorPalette["vira-red-50"] },
-		"vira-red-behind-bg-small-body": { background: viraColorPalette["vira-red-100"] },
-		"vira-red-behind-bg-body": { background: viraColorPalette["vira-red-200"] },
-		"vira-red-behind-bg-non-body": { background: viraColorPalette["vira-red-300"] },
-		"vira-red-behind-bg-placeholder": { background: viraColorPalette["vira-red-500"] },
-		"vira-red-behind-bg-decoration": { background: viraColorPalette["vira-red-600"] },
-		"vira-red-behind-bg-invisible": { background: viraColorPalette["vira-red-800"] },
-		"vira-red-behind-bg-lowest-contrast": { background: viraColorPalette["vira-red-1000"] },
-		"vira-red-behind-fg-highest-contrast": { background: viraColorPalette["vira-red-1000"] },
-		"vira-red-behind-fg-small-body": { background: viraColorPalette["vira-red-1000"] },
-		"vira-red-behind-fg-body": { background: viraColorPalette["vira-red-850"] },
-		"vira-red-behind-fg-non-body": { background: viraColorPalette["vira-red-500"] },
-		"vira-red-behind-fg-placeholder": { background: viraColorPalette["vira-red-400"] },
-		"vira-red-behind-fg-decoration": { background: viraColorPalette["vira-red-300"] },
-		"vira-red-behind-fg-invisible": { background: viraColorPalette["vira-red-100"] },
-		"vira-red-behind-fg-lowest-contrast": { background: viraColorPalette["vira-red-50"] },
-		"vira-red-on-self-highest-contrast": {
-			foreground: viraColorPalette["vira-red-50"],
-			background: viraColorPalette["vira-red-1000"]
-		},
-		"vira-red-on-self-small-body": {
-			foreground: viraColorPalette["vira-red-100"],
-			background: viraColorPalette["vira-red-900"]
-		},
-		"vira-red-on-self-body": {
-			foreground: viraColorPalette["vira-red-100"],
-			background: viraColorPalette["vira-red-800"]
-		},
-		"vira-red-on-self-non-body": {
-			foreground: viraColorPalette["vira-red-200"],
-			background: viraColorPalette["vira-red-600"]
-		},
-		"vira-red-on-self-header": {
-			foreground: viraColorPalette["vira-red-200"],
-			background: viraColorPalette["vira-red-500"]
-		},
-		"vira-red-on-self-placeholder": { foreground: viraColorPalette["vira-red-200"] },
-		"vira-red-on-self-decoration": {
-			foreground: viraColorPalette["vira-red-200"],
-			background: viraColorPalette["vira-red-350"]
-		},
-		"vira-red-on-self-invisible": {
-			foreground: viraColorPalette["vira-red-200"],
-			background: viraColorPalette["vira-red-300"]
-		},
-		"vira-red-on-self-lowest-contrast": {
-			foreground: viraColorPalette["vira-red-100"],
-			background: viraColorPalette["vira-red-150"]
-		},
-		"vira-yellow-foreground-highest-contrast": { foreground: viraColorPalette["vira-yellow-50"] },
-		"vira-yellow-foreground-small-body": { foreground: viraColorPalette["vira-yellow-200"] },
-		"vira-yellow-foreground-body": { foreground: viraColorPalette["vira-yellow-350"] },
-		"vira-yellow-foreground-non-body": { foreground: viraColorPalette["vira-yellow-400"] },
-		"vira-yellow-foreground-header": { foreground: viraColorPalette["vira-yellow-500"] },
-		"vira-yellow-foreground-placeholder": { foreground: viraColorPalette["vira-yellow-600"] },
-		"vira-yellow-foreground-decoration": { foreground: viraColorPalette["vira-yellow-700"] },
-		"vira-yellow-foreground-invisible": { foreground: viraColorPalette["vira-yellow-800"] },
-		"vira-yellow-foreground-lowest-contrast": { foreground: viraColorPalette["vira-yellow-1000"] },
-		"vira-yellow-behind-bg-highest-contrast": { background: viraColorPalette["vira-yellow-50"] },
-		"vira-yellow-behind-bg-small-body": { background: viraColorPalette["vira-yellow-200"] },
-		"vira-yellow-behind-bg-body": { background: viraColorPalette["vira-yellow-350"] },
-		"vira-yellow-behind-bg-non-body": { background: viraColorPalette["vira-yellow-400"] },
-		"vira-yellow-behind-bg-header": { background: viraColorPalette["vira-yellow-550"] },
-		"vira-yellow-behind-bg-placeholder": { background: viraColorPalette["vira-yellow-600"] },
-		"vira-yellow-behind-bg-decoration": { background: viraColorPalette["vira-yellow-700"] },
-		"vira-yellow-behind-bg-invisible": { background: viraColorPalette["vira-yellow-800"] },
-		"vira-yellow-behind-bg-lowest-contrast": { background: viraColorPalette["vira-yellow-1000"] },
-		"vira-yellow-behind-fg-highest-contrast": { background: viraColorPalette["vira-yellow-1000"] },
-		"vira-yellow-behind-fg-small-body": { background: viraColorPalette["vira-yellow-1000"] },
-		"vira-yellow-behind-fg-body": { background: viraColorPalette["vira-yellow-750"] },
-		"vira-yellow-behind-fg-non-body": { background: viraColorPalette["vira-yellow-650"] },
-		"vira-yellow-behind-fg-header": { background: viraColorPalette["vira-yellow-550"] },
-		"vira-yellow-behind-fg-placeholder": { background: viraColorPalette["vira-yellow-450"] },
-		"vira-yellow-behind-fg-decoration": { background: viraColorPalette["vira-yellow-400"] },
-		"vira-yellow-behind-fg-invisible": { background: viraColorPalette["vira-yellow-100"] },
-		"vira-yellow-behind-fg-lowest-contrast": { background: viraColorPalette["vira-yellow-50"] },
-		"vira-yellow-on-self-highest-contrast": {
-			foreground: viraColorPalette["vira-yellow-50"],
-			background: viraColorPalette["vira-yellow-1000"]
-		},
-		"vira-yellow-on-self-small-body": {
-			foreground: viraColorPalette["vira-yellow-100"],
-			background: viraColorPalette["vira-yellow-900"]
-		},
-		"vira-yellow-on-self-body": {
-			foreground: viraColorPalette["vira-yellow-300"],
-			background: viraColorPalette["vira-yellow-800"]
-		},
-		"vira-yellow-on-self-non-body": {
-			foreground: viraColorPalette["vira-yellow-300"],
-			background: viraColorPalette["vira-yellow-700"]
-		},
-		"vira-yellow-on-self-header": {
-			foreground: viraColorPalette["vira-yellow-300"],
-			background: viraColorPalette["vira-yellow-600"]
-		},
-		"vira-yellow-on-self-placeholder": {
-			foreground: viraColorPalette["vira-yellow-300"],
-			background: viraColorPalette["vira-yellow-500"]
-		},
-		"vira-yellow-on-self-decoration": {
-			foreground: viraColorPalette["vira-yellow-300"],
-			background: viraColorPalette["vira-yellow-400"]
-		},
-		"vira-yellow-on-self-invisible": {
-			foreground: viraColorPalette["vira-yellow-300"],
-			background: viraColorPalette["vira-yellow-350"]
-		},
-		"vira-yellow-on-self-lowest-contrast": {
-			foreground: viraColorPalette["vira-yellow-250"],
-			background: viraColorPalette["vira-yellow-300"]
-		},
-		"vira-green-foreground-highest-contrast": { foreground: viraColorPalette["vira-green-50"] },
-		"vira-green-foreground-small-body": { foreground: viraColorPalette["vira-green-200"] },
-		"vira-green-foreground-body": { foreground: viraColorPalette["vira-green-350"] },
-		"vira-green-foreground-non-body": { foreground: viraColorPalette["vira-green-400"] },
-		"vira-green-foreground-placeholder": { foreground: viraColorPalette["vira-green-600"] },
-		"vira-green-foreground-decoration": { foreground: viraColorPalette["vira-green-700"] },
-		"vira-green-foreground-invisible": { foreground: viraColorPalette["vira-green-800"] },
-		"vira-green-foreground-lowest-contrast": { foreground: viraColorPalette["vira-green-1000"] },
-		"vira-green-behind-bg-highest-contrast": { background: viraColorPalette["vira-green-50"] },
-		"vira-green-behind-bg-small-body": { background: viraColorPalette["vira-green-200"] },
-		"vira-green-behind-bg-body": { background: viraColorPalette["vira-green-350"] },
-		"vira-green-behind-bg-non-body": { background: viraColorPalette["vira-green-450"] },
-		"vira-green-behind-bg-header": { background: viraColorPalette["vira-green-500"] },
-		"vira-green-behind-bg-placeholder": { background: viraColorPalette["vira-green-600"] },
-		"vira-green-behind-bg-decoration": { background: viraColorPalette["vira-green-700"] },
-		"vira-green-behind-bg-invisible": { background: viraColorPalette["vira-green-900"] },
-		"vira-green-behind-bg-lowest-contrast": { background: viraColorPalette["vira-green-1000"] },
-		"vira-green-behind-fg-highest-contrast": { background: viraColorPalette["vira-green-1000"] },
-		"vira-green-behind-fg-small-body": { background: viraColorPalette["vira-green-1000"] },
-		"vira-green-behind-fg-body": { background: viraColorPalette["vira-green-950"] },
-		"vira-green-behind-fg-non-body": { background: viraColorPalette["vira-green-750"] },
-		"vira-green-behind-fg-header": { background: viraColorPalette["vira-green-500"] },
-		"vira-green-behind-fg-placeholder": { background: viraColorPalette["vira-green-450"] },
-		"vira-green-behind-fg-decoration": { background: viraColorPalette["vira-green-400"] },
-		"vira-green-behind-fg-invisible": { background: viraColorPalette["vira-green-200"] },
-		"vira-green-behind-fg-lowest-contrast": { background: viraColorPalette["vira-green-50"] },
-		"vira-green-on-self-highest-contrast": {
-			foreground: viraColorPalette["vira-green-50"],
-			background: viraColorPalette["vira-green-1000"]
-		},
-		"vira-green-on-self-small-body": {
-			foreground: viraColorPalette["vira-green-100"],
-			background: viraColorPalette["vira-green-900"]
-		},
-		"vira-green-on-self-body": {
-			foreground: viraColorPalette["vira-green-250"],
-			background: viraColorPalette["vira-green-800"]
-		},
-		"vira-green-on-self-non-body": {
-			foreground: viraColorPalette["vira-green-250"],
-			background: viraColorPalette["vira-green-700"]
-		},
-		"vira-green-on-self-header": {
-			foreground: viraColorPalette["vira-green-250"],
-			background: viraColorPalette["vira-green-500"]
-		},
-		"vira-green-on-self-placeholder": {
-			foreground: viraColorPalette["vira-green-250"],
-			background: viraColorPalette["vira-green-450"]
-		},
-		"vira-green-on-self-decoration": {
-			foreground: viraColorPalette["vira-green-250"],
-			background: viraColorPalette["vira-green-400"]
-		},
-		"vira-green-on-self-invisible": {
-			foreground: viraColorPalette["vira-green-250"],
-			background: viraColorPalette["vira-green-300"]
-		},
-		"vira-green-on-self-lowest-contrast": {
-			foreground: viraColorPalette["vira-green-200"],
-			background: viraColorPalette["vira-green-250"]
-		},
-		"vira-teal-foreground-highest-contrast": { foreground: viraColorPalette["vira-teal-50"] },
-		"vira-teal-foreground-small-body": { foreground: viraColorPalette["vira-teal-200"] },
-		"vira-teal-foreground-body": { foreground: viraColorPalette["vira-teal-300"] },
-		"vira-teal-foreground-non-body": { foreground: viraColorPalette["vira-teal-400"] },
-		"vira-teal-foreground-placeholder": { foreground: viraColorPalette["vira-teal-600"] },
-		"vira-teal-foreground-decoration": { foreground: viraColorPalette["vira-teal-700"] },
-		"vira-teal-foreground-invisible": { foreground: viraColorPalette["vira-teal-900"] },
-		"vira-teal-foreground-lowest-contrast": { foreground: viraColorPalette["vira-teal-1000"] },
-		"vira-teal-behind-bg-highest-contrast": { background: viraColorPalette["vira-teal-50"] },
-		"vira-teal-behind-bg-small-body": { background: viraColorPalette["vira-teal-200"] },
-		"vira-teal-behind-bg-body": { background: viraColorPalette["vira-teal-300"] },
-		"vira-teal-behind-bg-non-body": { background: viraColorPalette["vira-teal-400"] },
-		"vira-teal-behind-bg-header": { background: viraColorPalette["vira-teal-500"] },
-		"vira-teal-behind-bg-placeholder": { background: viraColorPalette["vira-teal-600"] },
-		"vira-teal-behind-bg-decoration": { background: viraColorPalette["vira-teal-750"] },
-		"vira-teal-behind-bg-invisible": { background: viraColorPalette["vira-teal-900"] },
-		"vira-teal-behind-bg-lowest-contrast": { background: viraColorPalette["vira-teal-1000"] },
-		"vira-teal-behind-fg-highest-contrast": { background: viraColorPalette["vira-teal-1000"] },
-		"vira-teal-behind-fg-small-body": { background: viraColorPalette["vira-teal-1000"] },
-		"vira-teal-behind-fg-body": { background: viraColorPalette["vira-teal-950"] },
-		"vira-teal-behind-fg-non-body": { background: viraColorPalette["vira-teal-650"] },
-		"vira-teal-behind-fg-header": { background: viraColorPalette["vira-teal-500"] },
-		"vira-teal-behind-fg-placeholder": { background: viraColorPalette["vira-teal-450"] },
-		"vira-teal-behind-fg-decoration": { background: viraColorPalette["vira-teal-400"] },
-		"vira-teal-behind-fg-invisible": { background: viraColorPalette["vira-teal-200"] },
-		"vira-teal-behind-fg-lowest-contrast": { background: viraColorPalette["vira-teal-50"] },
-		"vira-teal-on-self-highest-contrast": {
-			foreground: viraColorPalette["vira-teal-50"],
-			background: viraColorPalette["vira-teal-1000"]
-		},
-		"vira-teal-on-self-small-body": {
-			foreground: viraColorPalette["vira-teal-200"],
-			background: viraColorPalette["vira-teal-1000"]
-		},
-		"vira-teal-on-self-body": {
-			foreground: viraColorPalette["vira-teal-250"],
-			background: viraColorPalette["vira-teal-800"]
-		},
-		"vira-teal-on-self-non-body": {
-			foreground: viraColorPalette["vira-teal-250"],
-			background: viraColorPalette["vira-teal-700"]
-		},
-		"vira-teal-on-self-header": {
-			foreground: viraColorPalette["vira-teal-250"],
-			background: viraColorPalette["vira-teal-600"]
-		},
-		"vira-teal-on-self-placeholder": { foreground: viraColorPalette["vira-teal-250"] },
-		"vira-teal-on-self-decoration": {
-			foreground: viraColorPalette["vira-teal-250"],
-			background: viraColorPalette["vira-teal-400"]
-		},
-		"vira-teal-on-self-invisible": {
-			foreground: viraColorPalette["vira-teal-250"],
-			background: viraColorPalette["vira-teal-300"]
-		},
-		"vira-teal-on-self-lowest-contrast": {
-			foreground: viraColorPalette["vira-teal-200"],
-			background: viraColorPalette["vira-teal-250"]
-		},
-		"vira-blue-foreground-highest-contrast": { foreground: viraColorPalette["vira-blue-50"] },
-		"vira-blue-foreground-small-body": { foreground: viraColorPalette["vira-blue-200"] },
-		"vira-blue-foreground-body": { foreground: viraColorPalette["vira-blue-300"] },
-		"vira-blue-foreground-non-body": { foreground: viraColorPalette["vira-blue-400"] },
-		"vira-blue-foreground-placeholder": { foreground: viraColorPalette["vira-blue-500"] },
-		"vira-blue-foreground-decoration": { foreground: viraColorPalette["vira-blue-700"] },
-		"vira-blue-foreground-invisible": { foreground: viraColorPalette["vira-blue-900"] },
-		"vira-blue-foreground-lowest-contrast": { foreground: viraColorPalette["vira-blue-1000"] },
-		"vira-blue-behind-bg-highest-contrast": { background: viraColorPalette["vira-blue-50"] },
-		"vira-blue-behind-bg-small-body": { background: viraColorPalette["vira-blue-200"] },
-		"vira-blue-behind-bg-body": { background: viraColorPalette["vira-blue-300"] },
-		"vira-blue-behind-bg-non-body": { background: viraColorPalette["vira-blue-400"] },
-		"vira-blue-behind-bg-placeholder": { background: viraColorPalette["vira-blue-500"] },
-		"vira-blue-behind-bg-decoration": { background: viraColorPalette["vira-blue-700"] },
-		"vira-blue-behind-bg-invisible": { background: viraColorPalette["vira-blue-900"] },
-		"vira-blue-behind-bg-lowest-contrast": { background: viraColorPalette["vira-blue-1000"] },
-		"vira-blue-behind-fg-highest-contrast": { background: viraColorPalette["vira-blue-1000"] },
-		"vira-blue-behind-fg-small-body": { background: viraColorPalette["vira-blue-1000"] },
-		"vira-blue-behind-fg-body": { background: viraColorPalette["vira-blue-900"] },
-		"vira-blue-behind-fg-non-body": { background: viraColorPalette["vira-blue-550"] },
-		"vira-blue-behind-fg-placeholder": { background: viraColorPalette["vira-blue-450"] },
-		"vira-blue-behind-fg-decoration": { background: viraColorPalette["vira-blue-350"] },
-		"vira-blue-behind-fg-invisible": { background: viraColorPalette["vira-blue-200"] },
-		"vira-blue-behind-fg-lowest-contrast": { background: viraColorPalette["vira-blue-50"] },
-		"vira-blue-on-self-highest-contrast": {
-			foreground: viraColorPalette["vira-blue-50"],
-			background: viraColorPalette["vira-blue-1000"]
-		},
-		"vira-blue-on-self-small-body": {
-			foreground: viraColorPalette["vira-blue-200"],
-			background: viraColorPalette["vira-blue-1000"]
-		},
-		"vira-blue-on-self-body": {
-			foreground: viraColorPalette["vira-blue-250"],
-			background: viraColorPalette["vira-blue-900"]
-		},
-		"vira-blue-on-self-non-body": {
-			foreground: viraColorPalette["vira-blue-250"],
-			background: viraColorPalette["vira-blue-700"]
-		},
-		"vira-blue-on-self-header": {
-			foreground: viraColorPalette["vira-blue-250"],
-			background: viraColorPalette["vira-blue-500"]
-		},
-		"vira-blue-on-self-placeholder": {
-			foreground: viraColorPalette["vira-blue-100"],
-			background: viraColorPalette["vira-blue-400"]
-		},
-		"vira-blue-on-self-decoration": {
-			foreground: viraColorPalette["vira-blue-100"],
-			background: viraColorPalette["vira-blue-300"]
-		},
-		"vira-blue-on-self-invisible": {
-			foreground: viraColorPalette["vira-blue-250"],
-			background: viraColorPalette["vira-blue-300"]
-		},
-		"vira-blue-on-self-lowest-contrast": {
-			foreground: viraColorPalette["vira-blue-200"],
-			background: viraColorPalette["vira-blue-250"]
-		},
-		"vira-brand-foreground-highest-contrast": { foreground: viraColorPalette["vira-brand-50"] },
-		"vira-brand-foreground-small-body": { foreground: viraColorPalette["vira-brand-200"] },
-		"vira-brand-foreground-body": { foreground: viraColorPalette["vira-brand-300"] },
-		"vira-brand-foreground-non-body": { foreground: viraColorPalette["vira-brand-400"] },
-		"vira-brand-foreground-placeholder": { foreground: viraColorPalette["vira-brand-500"] },
-		"vira-brand-foreground-decoration": { foreground: viraColorPalette["vira-brand-700"] },
-		"vira-brand-foreground-invisible": { foreground: viraColorPalette["vira-brand-900"] },
-		"vira-brand-foreground-lowest-contrast": { foreground: viraColorPalette["vira-brand-1000"] },
-		"vira-brand-behind-bg-highest-contrast": { background: viraColorPalette["vira-brand-50"] },
-		"vira-brand-behind-bg-small-body": { background: viraColorPalette["vira-brand-200"] },
-		"vira-brand-behind-bg-body": { background: viraColorPalette["vira-brand-300"] },
-		"vira-brand-behind-bg-non-body": { background: viraColorPalette["vira-brand-400"] },
-		"vira-brand-behind-bg-placeholder": { background: viraColorPalette["vira-brand-500"] },
-		"vira-brand-behind-bg-decoration": { background: viraColorPalette["vira-brand-700"] },
-		"vira-brand-behind-bg-invisible": { background: viraColorPalette["vira-brand-900"] },
-		"vira-brand-behind-bg-lowest-contrast": { background: viraColorPalette["vira-brand-1000"] },
-		"vira-brand-behind-fg-highest-contrast": { background: viraColorPalette["vira-brand-1000"] },
-		"vira-brand-behind-fg-small-body": { background: viraColorPalette["vira-brand-1000"] },
-		"vira-brand-behind-fg-body": { background: viraColorPalette["vira-brand-900"] },
-		"vira-brand-behind-fg-non-body": { background: viraColorPalette["vira-brand-550"] },
-		"vira-brand-behind-fg-placeholder": { background: viraColorPalette["vira-brand-450"] },
-		"vira-brand-behind-fg-decoration": { background: viraColorPalette["vira-brand-350"] },
-		"vira-brand-behind-fg-invisible": { background: viraColorPalette["vira-brand-200"] },
-		"vira-brand-behind-fg-lowest-contrast": { background: viraColorPalette["vira-brand-50"] },
-		"vira-brand-on-self-highest-contrast": {
-			foreground: viraColorPalette["vira-brand-50"],
-			background: viraColorPalette["vira-brand-1000"]
-		},
-		"vira-brand-on-self-small-body": {
-			foreground: viraColorPalette["vira-brand-200"],
-			background: viraColorPalette["vira-brand-1000"]
-		},
-		"vira-brand-on-self-body": {
-			foreground: viraColorPalette["vira-brand-250"],
-			background: viraColorPalette["vira-brand-900"]
-		},
-		"vira-brand-on-self-non-body": {
-			foreground: viraColorPalette["vira-brand-250"],
-			background: viraColorPalette["vira-brand-700"]
-		},
-		"vira-brand-on-self-header": {
-			foreground: viraColorPalette["vira-brand-250"],
-			background: viraColorPalette["vira-brand-500"]
-		},
-		"vira-brand-on-self-placeholder": {
-			foreground: viraColorPalette["vira-brand-100"],
-			background: viraColorPalette["vira-brand-400"]
-		},
-		"vira-brand-on-self-decoration": {
-			foreground: viraColorPalette["vira-brand-100"],
-			background: viraColorPalette["vira-brand-300"]
-		},
-		"vira-brand-on-self-invisible": {
-			foreground: viraColorPalette["vira-brand-250"],
-			background: viraColorPalette["vira-brand-300"]
-		},
-		"vira-brand-on-self-lowest-contrast": {
-			foreground: viraColorPalette["vira-brand-200"],
-			background: viraColorPalette["vira-brand-250"]
-		},
-		"vira-purple-foreground-highest-contrast": { foreground: viraColorPalette["vira-purple-50"] },
-		"vira-purple-foreground-small-body": { foreground: viraColorPalette["vira-purple-100"] },
-		"vira-purple-foreground-body": { foreground: viraColorPalette["vira-purple-200"] },
-		"vira-purple-foreground-non-body": { foreground: viraColorPalette["vira-purple-250"] },
-		"vira-purple-foreground-placeholder": { foreground: viraColorPalette["vira-purple-400"] },
-		"vira-purple-foreground-decoration": { foreground: viraColorPalette["vira-purple-600"] },
-		"vira-purple-foreground-invisible": { foreground: viraColorPalette["vira-purple-800"] },
-		"vira-purple-foreground-lowest-contrast": { foreground: viraColorPalette["vira-purple-1000"] },
-		"vira-purple-behind-bg-highest-contrast": { background: viraColorPalette["vira-purple-50"] },
-		"vira-purple-behind-bg-small-body": { background: viraColorPalette["vira-purple-100"] },
-		"vira-purple-behind-bg-body": { background: viraColorPalette["vira-purple-200"] },
-		"vira-purple-behind-bg-non-body": { background: viraColorPalette["vira-purple-300"] },
-		"vira-purple-behind-bg-header": { background: viraColorPalette["vira-purple-350"] },
-		"vira-purple-behind-bg-placeholder": { background: viraColorPalette["vira-purple-400"] },
-		"vira-purple-behind-bg-decoration": { background: viraColorPalette["vira-purple-600"] },
-		"vira-purple-behind-bg-invisible": { background: viraColorPalette["vira-purple-800"] },
-		"vira-purple-behind-bg-lowest-contrast": { background: viraColorPalette["vira-purple-1000"] },
-		"vira-purple-behind-fg-highest-contrast": { background: viraColorPalette["vira-purple-1000"] },
-		"vira-purple-behind-fg-small-body": { background: viraColorPalette["vira-purple-1000"] },
-		"vira-purple-behind-fg-body": { background: viraColorPalette["vira-purple-650"] },
-		"vira-purple-behind-fg-non-body": { background: viraColorPalette["vira-purple-600"] },
-		"vira-purple-behind-fg-header": { background: viraColorPalette["vira-purple-400"] },
-		"vira-purple-behind-fg-placeholder": { background: viraColorPalette["vira-purple-300"] },
-		"vira-purple-behind-fg-decoration": { background: viraColorPalette["vira-purple-250"] },
-		"vira-purple-behind-fg-invisible": { background: viraColorPalette["vira-purple-100"] },
-		"vira-purple-behind-fg-lowest-contrast": { background: viraColorPalette["vira-purple-50"] },
-		"vira-purple-on-self-highest-contrast": {
-			foreground: viraColorPalette["vira-purple-50"],
-			background: viraColorPalette["vira-purple-1000"]
-		},
-		"vira-purple-on-self-small-body": {
-			foreground: viraColorPalette["vira-purple-100"],
-			background: viraColorPalette["vira-purple-900"]
-		},
-		"vira-purple-on-self-body": {
-			foreground: viraColorPalette["vira-purple-100"],
-			background: viraColorPalette["vira-purple-800"]
-		},
-		"vira-purple-on-self-non-body": {
-			foreground: viraColorPalette["vira-purple-100"],
-			background: viraColorPalette["vira-purple-500"]
-		},
-		"vira-purple-on-self-header": {
-			foreground: viraColorPalette["vira-purple-200"],
-			background: viraColorPalette["vira-purple-500"]
-		},
-		"vira-purple-on-self-placeholder": { foreground: viraColorPalette["vira-purple-200"] },
-		"vira-purple-on-self-decoration": {
-			foreground: viraColorPalette["vira-purple-200"],
-			background: viraColorPalette["vira-purple-300"]
-		},
-		"vira-purple-on-self-invisible": {
-			foreground: viraColorPalette["vira-purple-200"],
-			background: viraColorPalette["vira-purple-250"]
-		},
-		"vira-purple-on-self-lowest-contrast": {
-			foreground: viraColorPalette["vira-purple-100"],
-			background: viraColorPalette["vira-purple-150"]
-		},
-		"vira-pink-foreground-highest-contrast": { foreground: viraColorPalette["vira-pink-50"] },
-		"vira-pink-foreground-small-body": { foreground: viraColorPalette["vira-pink-200"] },
-		"vira-pink-foreground-body": { foreground: viraColorPalette["vira-pink-300"] },
-		"vira-pink-foreground-non-body": { foreground: viraColorPalette["vira-pink-400"] },
-		"vira-pink-foreground-placeholder": { foreground: viraColorPalette["vira-pink-600"] },
-		"vira-pink-foreground-decoration": { foreground: viraColorPalette["vira-pink-700"] },
-		"vira-pink-foreground-invisible": { foreground: viraColorPalette["vira-pink-900"] },
-		"vira-pink-foreground-lowest-contrast": { foreground: viraColorPalette["vira-pink-1000"] },
-		"vira-pink-behind-bg-highest-contrast": { background: viraColorPalette["vira-pink-50"] },
-		"vira-pink-behind-bg-small-body": { background: viraColorPalette["vira-pink-100"] },
-		"vira-pink-behind-bg-body": { background: viraColorPalette["vira-pink-300"] },
-		"vira-pink-behind-bg-non-body": { background: viraColorPalette["vira-pink-400"] },
-		"vira-pink-behind-bg-placeholder": { background: viraColorPalette["vira-pink-600"] },
-		"vira-pink-behind-bg-decoration": { background: viraColorPalette["vira-pink-750"] },
-		"vira-pink-behind-bg-invisible": { background: viraColorPalette["vira-pink-900"] },
-		"vira-pink-behind-bg-lowest-contrast": { background: viraColorPalette["vira-pink-1000"] },
-		"vira-pink-behind-fg-highest-contrast": { background: viraColorPalette["vira-pink-1000"] },
-		"vira-pink-behind-fg-small-body": { background: viraColorPalette["vira-pink-1000"] },
-		"vira-pink-behind-fg-body": { background: viraColorPalette["vira-pink-800"] },
-		"vira-pink-behind-fg-non-body": { background: viraColorPalette["vira-pink-600"] },
-		"vira-pink-behind-fg-placeholder": { background: viraColorPalette["vira-pink-450"] },
-		"vira-pink-behind-fg-decoration": { background: viraColorPalette["vira-pink-300"] },
-		"vira-pink-behind-fg-invisible": { background: viraColorPalette["vira-pink-100"] },
-		"vira-pink-behind-fg-lowest-contrast": { background: viraColorPalette["vira-pink-50"] },
-		"vira-pink-on-self-highest-contrast": {
-			foreground: viraColorPalette["vira-pink-50"],
-			background: viraColorPalette["vira-pink-1000"]
-		},
-		"vira-pink-on-self-small-body": {
-			foreground: viraColorPalette["vira-pink-200"],
-			background: viraColorPalette["vira-pink-1000"]
-		},
-		"vira-pink-on-self-body": {
-			foreground: viraColorPalette["vira-pink-250"],
-			background: viraColorPalette["vira-pink-900"]
-		},
-		"vira-pink-on-self-non-body": {
-			foreground: viraColorPalette["vira-pink-250"],
-			background: viraColorPalette["vira-pink-800"]
-		},
-		"vira-pink-on-self-header": {
-			foreground: viraColorPalette["vira-pink-250"],
-			background: viraColorPalette["vira-pink-500"]
-		},
-		"vira-pink-on-self-placeholder": {
-			foreground: viraColorPalette["vira-pink-250"],
-			background: viraColorPalette["vira-pink-450"]
-		},
-		"vira-pink-on-self-decoration": {
-			foreground: viraColorPalette["vira-pink-250"],
-			background: viraColorPalette["vira-pink-400"]
-		},
-		"vira-pink-on-self-invisible": {
-			foreground: viraColorPalette["vira-pink-250"],
-			background: viraColorPalette["vira-pink-300"]
-		},
-		"vira-pink-on-self-lowest-contrast": {
-			foreground: viraColorPalette["vira-pink-200"],
-			background: viraColorPalette["vira-pink-250"]
-		},
-		"vira-grey-foreground-highest-contrast": { foreground: viraColorPalette["vira-grey-50"] },
-		"vira-grey-foreground-small-body": { foreground: viraColorPalette["vira-grey-100"] },
-		"vira-grey-foreground-body": { foreground: viraColorPalette["vira-grey-300"] },
-		"vira-grey-foreground-non-body": { foreground: viraColorPalette["vira-grey-350"] },
-		"vira-grey-foreground-header": { foreground: viraColorPalette["vira-grey-400"] },
-		"vira-grey-foreground-placeholder": { foreground: viraColorPalette["vira-grey-450"] },
-		"vira-grey-foreground-decoration": { foreground: viraColorPalette["vira-grey-550"] },
-		"vira-grey-foreground-invisible": { foreground: viraColorPalette["vira-grey-600"] },
-		"vira-grey-foreground-lowest-contrast": { foreground: viraColorPalette["vira-grey-1000"] },
-		"vira-grey-behind-bg-highest-contrast": { background: viraColorPalette["vira-grey-50"] },
-		"vira-grey-behind-bg-small-body": { background: viraColorPalette["vira-grey-100"] },
-		"vira-grey-behind-bg-body": { background: viraColorPalette["vira-grey-300"] },
-		"vira-grey-behind-bg-non-body": { background: viraColorPalette["vira-grey-350"] },
-		"vira-grey-behind-bg-header": { background: viraColorPalette["vira-grey-400"] },
-		"vira-grey-behind-bg-placeholder": { background: viraColorPalette["vira-grey-450"] },
-		"vira-grey-behind-bg-decoration": { background: viraColorPalette["vira-grey-550"] },
-		"vira-grey-behind-bg-invisible": { background: viraColorPalette["vira-grey-600"] },
-		"vira-grey-behind-bg-lowest-contrast": { background: viraColorPalette["vira-grey-1000"] },
-		"vira-grey-behind-fg-highest-contrast": { background: viraColorPalette["vira-grey-1000"] },
-		"vira-grey-behind-fg-small-body": { background: viraColorPalette["vira-grey-1000"] },
-		"vira-grey-behind-fg-body": { background: viraColorPalette["vira-grey-550"] },
-		"vira-grey-behind-fg-non-body": { background: viraColorPalette["vira-grey-500"] },
-		"vira-grey-behind-fg-header": { background: viraColorPalette["vira-grey-450"] },
-		"vira-grey-behind-fg-placeholder": { background: viraColorPalette["vira-grey-400"] },
-		"vira-grey-behind-fg-decoration": { background: viraColorPalette["vira-grey-350"] },
-		"vira-grey-behind-fg-invisible": { background: viraColorPalette["vira-grey-100"] },
-		"vira-grey-behind-fg-lowest-contrast": { background: viraColorPalette["vira-grey-50"] },
-		"vira-grey-on-self-highest-contrast": {
-			foreground: viraColorPalette["vira-grey-50"],
-			background: viraColorPalette["vira-grey-1000"]
-		},
-		"vira-grey-on-self-small-body": {
-			foreground: viraColorPalette["vira-grey-100"],
-			background: viraColorPalette["vira-grey-750"]
-		},
-		"vira-grey-on-self-body": {
-			foreground: viraColorPalette["vira-grey-200"],
-			background: viraColorPalette["vira-grey-600"]
-		},
-		"vira-grey-on-self-non-body": {
-			foreground: viraColorPalette["vira-grey-200"],
-			background: viraColorPalette["vira-grey-500"]
-		},
-		"vira-grey-on-self-header": {
-			foreground: viraColorPalette["vira-grey-200"],
-			background: viraColorPalette["vira-grey-450"]
-		},
-		"vira-grey-on-self-placeholder": {
-			foreground: viraColorPalette["vira-grey-150"],
-			background: viraColorPalette["vira-grey-400"]
-		},
-		"vira-grey-on-self-decoration": {
-			foreground: viraColorPalette["vira-grey-200"],
-			background: viraColorPalette["vira-grey-400"]
-		},
-		"vira-grey-on-self-invisible": {
-			foreground: viraColorPalette["vira-grey-200"],
-			background: viraColorPalette["vira-grey-300"]
-		},
-		"vira-grey-on-self-lowest-contrast": {
-			foreground: viraColorPalette["vira-grey-200"],
-			background: viraColorPalette["vira-grey-250"]
-		},
-		"vira-tan-foreground-highest-contrast": { foreground: viraColorPalette["vira-tan-50"] },
-		"vira-tan-foreground-small-body": { foreground: viraColorPalette["vira-tan-200"] },
-		"vira-tan-foreground-body": { foreground: viraColorPalette["vira-tan-300"] },
-		"vira-tan-foreground-non-body": { foreground: viraColorPalette["vira-tan-400"] },
-		"vira-tan-foreground-placeholder": { foreground: viraColorPalette["vira-tan-500"] },
-		"vira-tan-foreground-decoration": { foreground: viraColorPalette["vira-tan-700"] },
-		"vira-tan-foreground-invisible": { foreground: viraColorPalette["vira-tan-800"] },
-		"vira-tan-foreground-lowest-contrast": { foreground: viraColorPalette["vira-tan-1000"] },
-		"vira-tan-behind-bg-highest-contrast": { background: viraColorPalette["vira-tan-50"] },
-		"vira-tan-behind-bg-small-body": { background: viraColorPalette["vira-tan-200"] },
-		"vira-tan-behind-bg-body": { background: viraColorPalette["vira-tan-300"] },
-		"vira-tan-behind-bg-non-body": { background: viraColorPalette["vira-tan-400"] },
-		"vira-tan-behind-bg-placeholder": { background: viraColorPalette["vira-tan-600"] },
-		"vira-tan-behind-bg-decoration": { background: viraColorPalette["vira-tan-700"] },
-		"vira-tan-behind-bg-invisible": { background: viraColorPalette["vira-tan-800"] },
-		"vira-tan-behind-bg-lowest-contrast": { background: viraColorPalette["vira-tan-1000"] },
-		"vira-tan-behind-fg-highest-contrast": { background: viraColorPalette["vira-tan-1000"] },
-		"vira-tan-behind-fg-small-body": { background: viraColorPalette["vira-tan-1000"] },
-		"vira-tan-behind-fg-body": { background: viraColorPalette["vira-tan-750"] },
-		"vira-tan-behind-fg-non-body": { background: viraColorPalette["vira-tan-600"] },
-		"vira-tan-behind-fg-placeholder": { background: viraColorPalette["vira-tan-450"] },
-		"vira-tan-behind-fg-decoration": { background: viraColorPalette["vira-tan-350"] },
-		"vira-tan-behind-fg-invisible": { background: viraColorPalette["vira-tan-100"] },
-		"vira-tan-behind-fg-lowest-contrast": { background: viraColorPalette["vira-tan-50"] },
-		"vira-tan-on-self-highest-contrast": {
-			foreground: viraColorPalette["vira-tan-50"],
-			background: viraColorPalette["vira-tan-1000"]
-		},
-		"vira-tan-on-self-small-body": {
-			foreground: viraColorPalette["vira-tan-200"],
-			background: viraColorPalette["vira-tan-1000"]
-		},
-		"vira-tan-on-self-body": {
-			foreground: viraColorPalette["vira-tan-250"],
-			background: viraColorPalette["vira-tan-800"]
-		},
-		"vira-tan-on-self-non-body": {
-			foreground: viraColorPalette["vira-tan-250"],
-			background: viraColorPalette["vira-tan-700"]
-		},
-		"vira-tan-on-self-header": {
-			foreground: viraColorPalette["vira-tan-250"],
-			background: viraColorPalette["vira-tan-500"]
-		},
-		"vira-tan-on-self-placeholder": {
-			foreground: viraColorPalette["vira-tan-250"],
-			background: viraColorPalette["vira-tan-450"]
-		},
-		"vira-tan-on-self-decoration": {
-			foreground: viraColorPalette["vira-tan-250"],
-			background: viraColorPalette["vira-tan-400"]
-		},
-		"vira-tan-on-self-invisible": {
-			foreground: viraColorPalette["vira-tan-250"],
-			background: viraColorPalette["vira-tan-300"]
-		},
-		"vira-tan-on-self-lowest-contrast": {
-			foreground: viraColorPalette["vira-tan-200"],
-			background: viraColorPalette["vira-tan-250"]
-		},
-		"vira-disabled": {
-			foreground: viraColorPalette["vira-grey-500"],
-			background: viraColorPalette["vira-grey-700"]
-		},
-		"vira-red-behind-fg-header": { background: viraColorPalette["vira-red-450"] },
-		"vira-blue-behind-fg-header": { background: viraColorPalette["vira-blue-500"] },
-		"vira-brand-behind-fg-header": { background: viraColorPalette["vira-brand-500"] },
-		"vira-pink-behind-fg-header": { background: viraColorPalette["vira-pink-500"] },
-		"vira-tan-behind-fg-header": { background: viraColorPalette["vira-tan-500"] }
-	}
-});
-// ../vira/src/styles/form-styles.ts
-var defaultViraFormRadius = "6px";
-/**
-* CSS vars for vira form elements.
-*
-* @category CSS Vars
-* @category Styles
-*/
-var viraFormCssVars = defineCssVars({
-	"vira-form-border-color": viraTheme.colors["vira-grey-foreground-decoration"].foreground.value,
-	"vira-form-placeholder-color": viraTheme.colors["vira-grey-foreground-placeholder"].foreground.value,
-	"vira-form-background-color": viraTheme.colors[themeDefaultKey].background.value,
-	"vira-form-foreground-color": viraTheme.colors[themeDefaultKey].foreground.value,
-	"vira-form-modal-backdrop-color": "rgba(0, 0, 0, 0.35)",
-	"vira-form-secondary-body-foreground": viraTheme.colors["vira-grey-foreground-header"].foreground.value,
-	"vira-form-text-selection-color": viraTheme.colors["vira-brand-behind-bg-decoration"].background.value,
-	"vira-form-selection-hover-color": viraTheme.colors["vira-brand-behind-bg-invisible"].background.value,
-	"vira-form-selection-active-color": viraTheme.colors["vira-brand-behind-bg-decoration"].background.value,
-	"vira-form-error-color": viraTheme.colors["vira-red-behind-bg-non-body"].background.value,
-	"vira-form-error-hover-color": viraTheme.colors["vira-red-behind-bg-header"].background.value,
-	"vira-form-error-active-color": viraTheme.colors["vira-red-behind-bg-body"].background.value,
-	"vira-form-warning-color": viraTheme.colors["vira-yellow-behind-bg-non-body"].background.value,
-	"vira-form-warning-hover-color": viraTheme.colors["vira-yellow-behind-bg-header"].background.value,
-	"vira-form-warning-active-color": viraTheme.colors["vira-yellow-behind-bg-body"].background.value,
-	"vira-form-positive-color": viraTheme.colors["vira-green-behind-bg-non-body"].background.value,
-	"vira-form-positive-hover-color": viraTheme.colors["vira-green-behind-bg-header"].background.value,
-	"vira-form-positive-active-color": viraTheme.colors["vira-green-behind-bg-body"].background.value,
-	"vira-form-success-color": viraTheme.colors["vira-green-behind-bg-non-body"].background.value,
-	"vira-form-label-font-weight": viraFontCssVars["vira-font-weight-bold"].value,
-	"vira-form-small-text-size": "12px",
-	"vira-form-medium-text-size": "14px",
-	"vira-form-large-text-size": "16px",
-	"vira-form-radius": defaultViraFormRadius,
-	"vira-form-wrapper-radius": "12px",
-	"vira-form-focus-outline-color": viraTheme.colors["vira-brand-foreground-header"].foreground.value,
-	"vira-form-focus-outline-border-radius": css`calc(var(--vira-form-radius, ${r$1(defaultViraFormRadius)}) + 2px)`,
-	"vira-form-plain-color": viraColorPalette["vira-grey-100"].value,
-	"vira-form-plain-hover-color": viraTheme.colors["vira-grey-foreground-invisible"].foreground.value,
-	"vira-form-plain-active-color": viraTheme.colors["vira-grey-foreground-decoration"].foreground.value,
-	"vira-form-accent-primary-color": viraTheme.colors["vira-brand-behind-bg-non-body"].background.value,
-	"vira-form-accent-primary-hover-color": viraTheme.colors["vira-brand-behind-bg-header"].background.value,
-	"vira-form-accent-primary-active-color": viraTheme.colors["vira-brand-behind-bg-body"].background.value,
-	"vira-form-danger-color": viraTheme.colors["vira-red-behind-bg-non-body"].background.value,
-	"vira-form-danger-hover-color": viraTheme.colors["vira-red-behind-bg-header"].background.value,
-	"vira-form-danger-active-color": viraTheme.colors["vira-red-behind-bg-body"].background.value,
-	"vira-form-filled-background-color": viraTheme.colors["vira-grey-foreground-invisible"].foreground.value,
-	"vira-form-filled-active-background-color": viraTheme.colors["vira-grey-foreground-decoration"].foreground.value
-});
-// ../vira/src/util/anchored-popover.ts
-/**
-* The class that `PopoverManager` toggles on a popover to make the browser re-run its
-* `position-try-fallbacks` from the first entry.
-*
-* @category Internal
-*/
-var anchoredPopoverRetryClass = "retry-position";
-function createFallbackEntry({ name, flipBlock }) {
-	return flipBlock ? `--${name} flip-block` : `--${name}`;
-}
-/**
-* Creates the shared styles for a `popover` element that is positioned with CSS anchor positioning
-* and opened through `PopoverManager`. Put the popover's default position (such as `position-area`)
-* in a rule _after_ these styles. `fallbacks` are tried in order whenever the default position
-* overflows the viewport.
-*
-* @category Popover
-*/
-function createAnchoredPopoverStyles({ selector, fallbacks }) {
-	const fallbackEntries = fallbacks.map((fallback) => createFallbackEntry(fallback));
-	const retryClass = r$1(anchoredPopoverRetryClass);
-	return css`
-        /*
-            Anchored through showPopover({source}).
-        */
-        ${selector ? r$1(selector) : r$1(":host")} {
-            /*
-                position-anchor is set explicitly because its initial value differs between browsers.
-            */
-            position-anchor: auto;
-            /* Override the browser's default popover styles. */
-            position: fixed;
-            inset: auto;
-            margin: 0;
-            padding: 0;
-            border: none;
-            height: auto;
-            overflow: visible;
-            background: none;
-            color: inherit;
-
-            position-try-fallbacks: ${r$1(fallbackEntries.join(", ") || "none")};
-        }
-
-        /*
-            Browsers keep using the last position-try-fallbacks entry that fit until it no longer
-            fits, even when an earlier entry fits again, so without this the popover would not return
-            to its default position after a resize or scroll. Changing the computed
-            position-try-fallbacks value is what makes browsers start over from the first entry, so
-            this repeats an entry, which does not change the result.
-        */
-        ${selector ? css`
-                  ${r$1(selector)}.${retryClass}
-              ` : r$1(`:host(.${anchoredPopoverRetryClass})`)} {
-            position-try-fallbacks: ${r$1([...fallbackEntries, ...fallbackEntries.slice(-1)].join(", ") || "none")};
-        }
-
-        ${r$1(fallbacks.map(({ name, styles }) => {
-		return `@position-try --${name} {${styles.cssText}}`;
-	}).join("\n"))}
-    `;
-}
-// ../vira/src/util/define-vira-element.ts
-/**
-* Required prefix for all vira elements.
-*
-* @category Internal
-*/
-var ViraTagNamePrefix = "vira-";
-/**
-* Define a vira element with custom requirements (like the `vira-` element tag prefix).
-*
-* @category Internal
-*/
-var defineViraElement = wrapDefineElement({ assertInputs(inputs) {
-	if (!inputs.tagName.startsWith("vira-")) throw new Error(`Tag name should start with '${ViraTagNamePrefix}' but got '${inputs.tagName}'`);
-} });
-// ../vira/src/elements/popover/vira-tooltip.element.ts
-/**
-* Centered with insets instead of `justify-self: anchor-center`, because browsers shift a centered
-* `position-area` box back onto the screen rather than moving on to the next
-* `position-try-fallbacks` entry. These insets leave a space that is centered on the anchor and as
-* wide as possible, and `unsafe` stops the browser from shifting the tooltip, so a tooltip wider
-* than that space overflows it and moves on to an aligned fallback. Each `anchor(center)` is
-* measured from the side its inset is on, so the same formula works for `left` and `right`.
-*
-* The vertical position still comes from `position-area` rather than `bottom: anchor(top)`: Safari
-* 27 can resolve that `anchor()` to a spot well below the anchor while `position-try-fallbacks` is
-* set, leaving the tooltip far from its anchor.
-*/
-var centeredStyles = css`
-    position-area: block-start span-all;
-    top: auto;
-    bottom: auto;
-    left: max(0px, 2 * anchor(center) - 100%);
-    right: max(0px, 2 * anchor(center) - 100%);
-    align-self: normal;
-    justify-self: unsafe center;
-`;
-/** `unsafe` for the same reason as {@link centeredStyles}. */
-var leftAlignedStyles = css`
-    position-area: block-start span-inline-end;
-    inset: auto;
-    align-self: normal;
-    justify-self: unsafe start;
-`;
-/** `unsafe` for the same reason as {@link centeredStyles}. */
-var rightAlignedStyles = css`
-    position-area: block-start span-inline-start;
-    inset: auto;
-    align-self: normal;
-    justify-self: unsafe end;
-`;
-/**
-* Centered but shifted to stay on the screen. For a tooltip that fits on neither side of the
-* anchor.
-*/
-var shiftedStyles = css`
-    position-area: block-start span-all;
-    inset: auto;
-    align-self: normal;
-    justify-self: anchor-center;
-`;
-/**
-* The popover rendered by the `tooltip` directive. The element itself is the popover, centered
-* above `anchor` when there's room. Its children are the tooltip contents.
-*
-* @category Popover
-* @category Elements
-*/
-var ViraTooltip = defineViraElement()({
-	tagName: "vira-tooltip",
-	hostClasses: { "vira-tooltip-allow-mouse-interaction"({ inputs }) {
-		return !!inputs.allowMouseInteraction;
-	} },
-	styles({ hostClasses }) {
-		return css`
-            ${createAnchoredPopoverStyles({ fallbacks: [
-			{
-				name: "vira-tooltip-above-left-aligned",
-				styles: leftAlignedStyles
-			},
-			{
-				name: "vira-tooltip-above-right-aligned",
-				styles: rightAlignedStyles
-			},
-			{
-				name: "vira-tooltip-below-centered",
-				styles: centeredStyles,
-				flipBlock: true
-			},
-			{
-				name: "vira-tooltip-below-left-aligned",
-				styles: leftAlignedStyles,
-				flipBlock: true
-			},
-			{
-				name: "vira-tooltip-below-right-aligned",
-				styles: rightAlignedStyles,
-				flipBlock: true
-			},
-			{
-				name: "vira-tooltip-above-shifted",
-				styles: shiftedStyles
-			},
-			{
-				name: "vira-tooltip-below-shifted",
-				styles: shiftedStyles,
-				flipBlock: true
-			}
-		] })}
-
-            :host {
-                anchor-name: --vira-tooltip;
-                ${colorCss(viraTheme.colors["vira-grey-behind-bg-highest-contrast"])};
-                ${centeredStyles}
-                margin-bottom: 7px;
-                padding: 4px 8px;
-                border-radius: 6px;
-                box-sizing: border-box;
-                width: max-content;
-                /*
-                Not 100%, which is the width of the current position-area. A tooltip limited to that
-                width shrinks to fit it rather than overflowing onto the next fallback.
-            */
-                max-width: min(300px, 100vw);
-                font-size: ${viraFormCssVars["vira-form-small-text-size"].value};
-                overflow-wrap: break-word;
-                pointer-events: none;
-            }
-
-            ${hostClasses["vira-tooltip-allow-mouse-interaction"].selector} {
-                pointer-events: auto;
-                user-select: text;
-            }
-
-            /*
-            Separate popovers rather than children or pseudo-elements of the tooltip, because those can't
-            use anchor() to reach the anchor element from inside the tooltip's top-layer box.
-        */
-            .caret {
-                /*
-                position-anchor is set explicitly because its initial value differs between browsers.
-            */
-                position-anchor: auto;
-                position: fixed;
-                inset: auto;
-                margin: 0;
-                padding: 0;
-                border: none;
-                height: auto;
-                width: 10px;
-                left: calc(anchor(center) - 5px);
-                background-color: ${viraTheme.colors["vira-grey-behind-bg-highest-contrast"].background.value};
-                pointer-events: none;
-            }
-
-            /*
-            Each caret spans the gap between the tooltip and the anchor on its own side, so the caret
-            on the side without the tooltip gets a negative height, which renders as nothing. This
-            follows the tooltip's position-try-fallbacks choice without knowing which one won.
-        */
-            .caret-down {
-                top: anchor(--vira-tooltip bottom);
-                bottom: calc(anchor(top) + 2px);
-                clip-path: polygon(0 0, 100% 0, 50% 100%);
-            }
-
-            .caret-up {
-                bottom: anchor(--vira-tooltip top);
-                top: calc(anchor(bottom) + 2px);
-                clip-path: polygon(50% 0, 100% 100%, 0 100%);
-            }
-        `;
-	},
-	init({ host }) {
-		/** The carets must open after the tooltip so they can anchor to it. */
-		listenTo(host, "toggle", () => {
-			if (!host.matches(":popover-open")) return;
-			host.shadowRoot.querySelectorAll(".caret").forEach((caret) => {
-				if (caret instanceof HTMLElement && !caret.matches(":popover-open")) caret.showPopover({ source: host.instanceInputs.anchor });
-			});
-		});
-	},
-	render() {
-		return html`
-            <slot></slot>
-            <div class="caret caret-down" popover="manual"></div>
-            <div class="caret caret-up" popover="manual"></div>
-        `;
-	}
-});
-// ../../node_modules/@augment-vir/web/dist/augments/animation-frame.js
-/**
-* Wait for an animation frame's duration. Optionally, wait for multiple frames by providing a
-* `frameCount` input.
-*
-* @category Web
-* @category Package : @augment-vir/web
-* @package [`@augment-vir/web`](https://www.npmjs.com/package/@augment-vir/web)
-*/
-async function waitForAnimationFrame(frameCount = 1) {
-	const deferredPromise = new DeferredPromise();
-	function requestNextFrame() {
-		requestAnimationFrame(() => {
-			frameCount--;
-			if (frameCount) requestNextFrame();
-			else deferredPromise.resolve();
-		});
-	}
-	requestNextFrame();
-	return deferredPromise.promise;
-}
-// ../../node_modules/@augment-vir/web/dist/augments/elements/element-children.js
-/**
-* Gets all deeply nested elements contained within the given element in a tree. Shadow DOMs are
-* traversed.
-*
-* Note that `<slot>` elements are included, as well as their nested elements (even if a slot filler
-* is provided by the parent) and the slot filler itself (if provided).
-*
-* Optionally define a second "depth" input to control how far nestings should be pursued. Omit
-* depth or set it to `undefined` or `0` to allow full depth search.
-*
-* @category Web : Elements
-* @category Package : @augment-vir/web
-* @package [`@augment-vir/web`](https://www.npmjs.com/package/@augment-vir/web)
-*/
-function getNestedChildrenTree(startingElement, depth) {
-	return {
-		element: startingElement,
-		children: recursivelyGetNestedChildrenTree({
-			startingElement,
-			maxDepth: depth ?? 0,
-			currentDepth: 0
-		})
-	};
-}
-function recursivelyGetNestedChildrenTree({ startingElement, maxDepth, currentDepth }) {
-	return getDirectChildren(startingElement).map((child) => {
-		const nextDepth = currentDepth + 1;
-		return {
-			element: child,
-			children: maxDepth && nextDepth >= Math.abs(maxDepth) ? [] : recursivelyGetNestedChildrenTree({
-				startingElement: child,
-				maxDepth,
-				currentDepth: nextDepth
-			})
-		};
-	});
-}
-/**
-* Gets an element's direct children. Includes slotted elements, direct `<slot>` children
-* themselves, and all direct children of a shadow DOM. Default `<slot>` children are not included
-* (since they're not "direct" children as they are nested under `<slot>`).
-*
-* Note that that slotted elements and light dom elements will always be shown above shadow dom
-* elements. Besides that, the order of children is preserved.
-*
-* @category Web : Elements
-* @category Package : @augment-vir/web
-* @package [`@augment-vir/web`](https://www.npmjs.com/package/@augment-vir/web)
-*/
-function getDirectChildren(startingElement) {
-	return [...startingElement.children, ...startingElement.shadowRoot?.children ?? []];
-}
-// ../../node_modules/@augment-vir/web/dist/augments/elements/element-focus.js
-/**
-* Detects whether the given element is currently focused.
-*
-* @category Web : Elements
-* @category Package : @augment-vir/web
-* @package [`@augment-vir/web`](https://www.npmjs.com/package/@augment-vir/web)
-*/
-function isElementFocused(element) {
-	return element.matches(":focus");
-}
-// ../../node_modules/@augment-vir/web/dist/augments/elements/event-target.js
-/**
-* Extract the event target element from an Event.
-*
-* @category Web : Elements
-* @category Package : @augment-vir/web
-* @example
-*
-* ```ts
-* element.addEventListener('click', (event) => {
-*     const eventTarget = extractEventTarget(event, HTMLButtonElement);
-* });
-* ```
-*
-* @package [`@augment-vir/web`](https://www.npmjs.com/package/@augment-vir/web)
-*/
-function extractEventTarget(event, expectedTargetClass, options = {}) {
-	const target = options.useOriginalTarget ? event.target : event.currentTarget;
-	if (!(target instanceof expectedTargetClass)) {
-		const expectedName = expectedTargetClass.name;
-		const actualName = target?.constructor.name;
-		const message = options.useOriginalTarget ? `Current target from event '${event.type}' was not of type '${expectedName}'. Got '${actualName}'.` : `Target from event '${event.type}' was not of type '${expectedName}'. Got '${actualName}'.`;
-		throw new Error(message);
-	}
-	return target;
-}
-// ../../node_modules/@augment-vir/web/dist/augments/elements/listen-to-disconnect.js
-/**
-* Listen for an element to disconnect from the document.
-*
-* @category Web : Elements
-* @package [`@augment-vir/web`](https://www.npmjs.com/package/@augment-vir/web)
-*/
-function listenToElementDisconnect(element, listener) {
-	if (!element.isConnected) {
-		/**
-		* If the element already is not connected, immediately fire the listener and then do
-		* nothing else.
-		*/
-		listener();
-		return () => {};
-	}
-	const observer = new MutationObserver(async () => {
-		if (!element.isConnected) {
-			observer.disconnect();
-			await listener();
-		}
-	});
-	observer.observe(document.body, {
-		childList: true,
-		subtree: true
-	});
-	return () => observer.disconnect();
-}
-// ../../node_modules/@augment-vir/web/dist/augments/elements/walk-active-element.js
-/* node:coverage disable */
-/**
-* Get the currently active element and walks the shadow dom to find, if any, the truly active
-* element nested within the shadow dom.
-*
-* @category Web : Elements
-* @category Package : @augment-vir/web
-* @returns The depth that walking stopped at.
-* @package [`@augment-vir/web`](https://www.npmjs.com/package/@augment-vir/web)
-*/
-function walkActiveElement(callback) {
-	let depth = 0;
-	let activeElement = document.activeElement || void 0;
-	while (activeElement) {
-		if (callback({
-			depth,
-			element: activeElement
-		})) return depth;
-		activeElement = activeElement.shadowRoot?.activeElement || void 0;
-		if (activeElement) ++depth;
-	}
-	return depth;
-}
-// ../../node_modules/device-navigation/dist/util/comparisons.js
-/**
-* Just a wrapper for `>`.
-*
-* @category Internal
-*/
-function greaterThan(a, b) {
-	return a > b;
-}
-/**
-* Just a wrapper for `>`.
-*
-* @category Internal
-*/
-function lessThan(a, b) {
-	return a < b;
-}
-// ../../node_modules/device-navigation/dist/util/focus.js
-/**
-* Focuses an element, scrolling it into view only if it is not already fully visible.
-*
-* @category Util
-*/
-function focusElement(element) {
-	element.scrollIntoView({
-		behavior: "smooth",
-		inline: "nearest",
-		block: "nearest"
-	});
-	element.focus();
-}
-// ../../node_modules/device-navigation/dist/nav-controller/navigate.js
-/**
-* All the possible nav directions.
-*
-* @category Internal
-*/
-var NavDirection;
-(function(NavDirection) {
-	NavDirection["Up"] = "up";
-	NavDirection["Down"] = "down";
-	NavDirection["Left"] = "left";
-	NavDirection["Right"] = "right";
-})(NavDirection || (NavDirection = {}));
-/**
-* All possible nav actions.
-*
-* @category Internal
-*/
-var NavAction;
-(function(NavAction) {
-	NavAction["Enter"] = "enter";
-	NavAction["Exit"] = "exit";
-	NavAction["Activate"] = "activate";
-	NavAction["Focus"] = "focus";
-	NavAction["Navigate"] = "navigate";
-	NavAction["Pibling"] = "pibling";
-})(NavAction || (NavAction = {}));
-/**
-* Finds the default node to select within the given node.
-*
-* @category Internal
-*/
-function findDefaultChild(children) {
-	const coords = {
-		x: -1,
-		y: -1
-	};
-	let node;
-	while (coords.y < children.length - 1 && !node) {
-		coords.y++;
-		const row = children[coords.y];
-		while (row && coords.x < row.length - 1 && !node) {
-			coords.x++;
-			const cell = row[coords.x];
-			if (cell) {
-				if (cell.navEntry.navParams.group) {
-					const results = findDefaultChild(cell.children);
-					if (results) node = results.node;
-				} else if (!cell.navEntry.navParams.disabled) node = cell;
-			}
-		}
-	}
-	if (node) return {
-		node,
-		coords
-	};
-	else return;
-}
-/**
-* Navigate around the nav tree.
-*
-* @category Internal
-*/
-function navigate({ navTree, currentlyFocused, direction, allowWrapping, shouldSkipHoles, blockPerpendicularNavigation, navigationPositionHistory }) {
-	/** If there is no currently focused nav node, try to focus the first node in the tree. */
-	if (!currentlyFocused) {
-		const defaulted = findDefaultChild(navTree.children);
-		if (defaulted) {
-			focusElement(defaulted.node.element);
-			return {
-				success: true,
-				wrapped: false,
-				defaulted: true,
-				newElement: defaulted.node.element,
-				coords: defaulted.coords,
-				direction,
-				navAction: NavAction.Navigate
-			};
-		} else
- /** Nothing we can do, we found no nav nodes to focus. */
-		return {
-			success: false,
-			reason: "no default element to focus",
-			direction,
-			navAction: NavAction.Navigate
-		};
-	}
-	const { nextNode, requiresWrapping, coords, cursorCoords, isVertical } = calculateNextNode({
-		treePosition: currentlyFocused.position,
-		direction,
-		shouldSkipHoles,
-		blockPerpendicularNavigation,
-		navigationPositionHistory
-	});
-	const isWrappingValid = allowWrapping || !requiresWrapping;
-	if (nextNode && isWrappingValid) {
-		focusElement(nextNode.element);
-		recordHoleNavigation({
-			navigationPositionHistory,
-			coords,
-			cursorCoords,
-			isVertical,
-			sourcePosition: currentlyFocused.position,
-			targetNode: nextNode
-		});
-		return {
-			success: true,
-			defaulted: false,
-			newElement: nextNode.element,
-			wrapped: requiresWrapping,
-			direction,
-			navAction: NavAction.Navigate,
-			coords
-		};
-	} else if (!nextNode) return {
-		success: false,
-		reason: "failed to find node to focus",
-		direction,
-		navAction: NavAction.Navigate
-	};
-	else if (isWrappingValid) return {
-		success: false,
-		reason: "no conditions matched",
-		direction,
-		navAction: NavAction.Navigate
-	};
-	else return {
-		success: false,
-		reason: "wrapping blocked",
-		direction,
-		navAction: NavAction.Navigate
-	};
-}
-function calculateNextNode({ treePosition, direction, shouldSkipHoles, blockPerpendicularNavigation, navigationPositionHistory }) {
-	const parentNode = treePosition.ancestorChain[treePosition.ancestorChain.length - 1]?.node;
-	/**
-	* The entry being navigated away from. A multi-slot (wide) entry occupies several x slots, so
-	* stepping into one of its own slots must be skipped to actually move off of it.
-	*/
-	const sourceEntry = treePosition.node.root ? void 0 : treePosition.node.navEntry;
-	/**
-	* Cap iteration at a full cycle through the relevant dimension so a row or column that only
-	* contains the source entry (e.g. a single wide key) can't loop forever while skipping itself.
-	*/
-	const maxSteps = Math.max(parentNode?.children.length ?? 0, getMaximumRowLength(parentNode?.children ?? [])) + 1;
-	let isValidTarget = false;
-	let output;
-	let step = 1;
-	while (!isValidTarget || !output) {
-		output = innerCalculateNextNode({
-			treePosition,
-			direction,
-			step,
-			shouldSkipHoles,
-			blockPerpendicularNavigation,
-			navigationPositionHistory
-		});
-		isValidTarget = !!output.nextNode && !output.nextNode.navEntry.navParams.disabled && output.nextNode.navEntry !== sourceEntry;
-		step++;
-		if (step > maxSteps) return {
-			nextNode: void 0,
-			requiresWrapping: output.requiresWrapping,
-			coords: output.coords,
-			cursorCoords: output.cursorCoords,
-			isVertical: output.isVertical
-		};
-	}
-	return output;
-}
-function innerCalculateNextNode({ treePosition, direction, step, shouldSkipHoles, blockPerpendicularNavigation, navigationPositionHistory }) {
-	const parentNode = treePosition.ancestorChain[treePosition.ancestorChain.length - 1]?.node;
-	assert.isDefined(parentNode, "missing parent");
-	const isVertical = (direction === NavDirection.Down || direction === NavDirection.Up) && (blockPerpendicularNavigation || parentNode.children.length > 1);
-	const sourceEntry = treePosition.node.root ? void 0 : treePosition.node.navEntry;
-	const increment = direction === NavDirection.Down || direction === NavDirection.Right ? step : -1 * step;
-	const wrapComparison = increment < 0 ? greaterThan : lessThan;
-	const verticalTargetY = wrapNumber(treePosition.nodeCoords.y + increment, {
-		min: 0,
-		max: parentNode.children.length - 1,
-		takeOverflow: true
-	});
-	const horizontalTargetX = wrapNumber(treePosition.nodeCoords.x + increment, {
-		min: 0,
-		max: getMaximumRowLength(parentNode.children) - 1,
-		takeOverflow: true
-	});
-	const verticalSourceX = getRememberedCursor({
-		history: navigationPositionHistory?.lastXByRow,
-		key: treePosition.nodeCoords.y,
-		origin: verticalTargetY,
-		sourceEntry
-	}) ?? getVerticalSourceX(treePosition);
-	const horizontalSourceY = getRememberedCursor({
-		history: navigationPositionHistory?.lastYByColumn,
-		key: treePosition.nodeCoords.x,
-		origin: horizontalTargetX,
-		sourceEntry
-	}) ?? treePosition.nodeCoords.y;
-	const targetY = isVertical ? verticalTargetY : horizontalSourceY;
-	const targetX = isVertical ? verticalSourceX : horizontalTargetX;
-	const target = isVertical ? findNearestNode({
-		nodes: assertWrap.isDefined(parentNode.children[targetY]),
-		shouldSkipHoles,
-		index: targetX
-	}) : findNearestNode({
-		nodes: parentNode.children.map((row) => row[targetX]),
-		shouldSkipHoles,
-		index: targetY
-	});
-	const nextX = isVertical ? target?.index ?? targetX : targetX;
-	const nextY = isVertical ? targetY : target?.index ?? targetY;
-	const requiresWrapping = isVertical ? wrapComparison(targetY, treePosition.nodeCoords.y) : wrapComparison(targetX, treePosition.nodeCoords.x);
-	return {
-		nextNode: target?.node,
-		requiresWrapping,
-		coords: {
-			x: nextX,
-			y: nextY
-		},
-		cursorCoords: {
-			x: isVertical ? verticalSourceX : targetX,
-			y: isVertical ? targetY : horizontalSourceY
-		},
-		isVertical
-	};
-}
-function getMaximumRowLength(rows) {
-	return rows.reduce((maximumLength, row) => {
-		return Math.max(maximumLength, row.length);
-	}, 0);
-}
-/**
-* The perpendicular coordinate that a previous hole navigation left behind, so that navigating back
-* to where it came from returns to the same slot instead of the hole's nearest neighbor.
-*/
-function getRememberedCursor({ history, key, origin, sourceEntry }) {
-	const position = history?.get(key);
-	if (position && position.entry === sourceEntry && position.origin === origin) return position.cursor;
-}
-/**
-* Remembers the slot that this navigation aimed at whenever the entry it landed on does not sit
-* there. That happens both when the aimed-at slot was a hole and when it was covered by a
-* multi-slot (wide or tall) entry, which always reports the coordinates of its leading slot.
-*/
-function recordHoleNavigation({ navigationPositionHistory, coords, cursorCoords, isVertical, sourcePosition, targetNode }) {
-	/** The coordinates that the next navigation will start from. */
-	const entryCoords = {
-		x: targetNode.navEntry.navParams.x ?? coords.x,
-		y: targetNode.navEntry.navParams.y ?? coords.y
-	};
-	if (isVertical && entryCoords.x !== cursorCoords.x) navigationPositionHistory.lastXByRow.set(entryCoords.y, {
-		entry: targetNode.navEntry,
-		origin: sourcePosition.nodeCoords.y,
-		cursor: cursorCoords.x
-	});
-	else if (!isVertical && entryCoords.y !== cursorCoords.y) navigationPositionHistory.lastYByColumn.set(entryCoords.x, {
-		entry: targetNode.navEntry,
-		origin: sourcePosition.nodeCoords.x,
-		cursor: cursorCoords.y
-	});
-}
-/**
-* The x slot a vertical navigation should originate from. For a multi-slot (wide) entry this is its
-* center slot, so moving up or down lands on whatever sits above or below its middle rather than
-* its leading edge.
-*/
-function getVerticalSourceX(treePosition) {
-	const node = treePosition.node;
-	if (node.root || node.navEntry.navParams.x == void 0) return treePosition.nodeCoords.x;
-	return node.navEntry.navParams.x + Math.floor(((node.navEntry.navParams.width || 1) - 1) / 2);
-}
-/**
-* Finds the node at the given index within a single row or column. When that slot is a hole and
-* holes are not skipped, the nearest enabled node is used instead, preferring the lower index.
-*/
-function findNearestNode({ nodes, shouldSkipHoles, index }) {
-	const exactNode = nodes[index];
-	if (exactNode && (shouldSkipHoles || !exactNode.navEntry.navParams.disabled)) return {
-		node: exactNode,
-		index
-	};
-	else if (shouldSkipHoles) return;
-	const enabledNodes = nodes.flatMap((node, nodeIndex) => {
-		return node && !node.navEntry.navParams.disabled ? [{
-			node,
-			index: nodeIndex
-		}] : [];
-	});
-	return enabledNodes.findLast((entry) => entry.index < index) ?? enabledNodes.find((entry) => entry.index > index);
-}
-/**
-* Navigate only to piblings (siblings of parent).
-*
-* @category Internal
-*/
-function navigatePibling({ currentlyFocused, direction, allowWrapping, shouldSkipHoles, blockPerpendicularNavigation }) {
-	const parent = currentlyFocused.position.ancestorChain[currentlyFocused.position.ancestorChain.length - 1];
-	if (!parent) return {
-		success: false,
-		reason: "no parent to find a pibling from",
-		direction,
-		navAction: NavAction.Pibling
-	};
-	const { nextNode, requiresWrapping, coords } = calculateNextNode({
-		treePosition: parent,
-		direction,
-		shouldSkipHoles,
-		blockPerpendicularNavigation
-	});
-	const nodeToFocus = nextNode?.navEntry.navParams.group ? findDefaultChild(nextNode.children) : {
-		node: nextNode,
-		coords
-	};
-	const isWrappingValid = allowWrapping || !requiresWrapping;
-	if (!nodeToFocus || !nodeToFocus.node) return {
-		success: false,
-		reason: "no node to navigate to",
-		direction,
-		navAction: NavAction.Pibling
-	};
-	else if (isWrappingValid) {
-		focusElement(nodeToFocus.node.element);
-		return {
-			success: true,
-			defaulted: false,
-			newElement: nodeToFocus.node.element,
-			wrapped: requiresWrapping,
-			coords: nodeToFocus.coords,
-			direction,
-			navAction: NavAction.Pibling
-		};
-	} else return {
-		success: false,
-		reason: "wrapping blocked",
-		direction,
-		navAction: NavAction.Pibling
-	};
-}
-// ../../node_modules/device-navigation/dist/directives/nav-entry.js
-/**
-* Values for the nav attribute that `nav` applies to elements.
-*
-* @category Internal
-*/
-var NavValue;
-(function(NavValue) {
-	NavValue["Disabled"] = "disabled";
-	NavValue["Group"] = "group";
-	NavValue["Focused"] = "focused";
-	NavValue["Active"] = "active";
-})(NavValue || (NavValue = {}));
-/**
-* The attribute which the `nav` directive applies to elements with a value of {@link NavValue}.
-*
-* @category Internal
-*/
-var navAttribute = {
-	/** Name of the attribute. */
-	name: "data-nav",
-	/**
-	* Use this to generate a query selector string for the attribute, to be within with JavaScript
-	* queries.
-	*/
-	js(value) {
-		if (value) return `[${navAttribute.name}*="${value}"]`;
-		else return `[${navAttribute.name}]`;
-	},
-	/** Use this to generate a selector for the attribute in CSS. */
-	css({ baseSelector = "", navValue } = {}) {
-		return css`
-            ${r$1(baseSelector)}${r$1(navAttribute.js(navValue))}
-        `;
-	}
-};
-/**
-* The property with which {@link NavEntry} instances are attached to elements.
-*
-* @category Internal
-*/
-var navEntryPropertyKey = "navEntry";
-/**
-* Checks if the given element has a {@link NavEntry} instance attached to it via
-* {@link navEntryPropertyKey}
-*
-* @category Internal
-*/
-function hasNavEntry(element) {
-	return navEntryPropertyKey in element;
-}
-/**
-* Extracts a {@link NavEntry} instance attached to the given element, if it exists, by checking the
-* {@link navEntryPropertyKey} property.
-*
-* @category Internal
-*/
-function extractNavEntry(element) {
-	if (hasNavEntry(element)) {
-		const navEntry = element[navEntryPropertyKey];
-		return assertWrap.instanceOf(navEntry, NavEntry, "Invalid nav entry");
-	} else return;
-}
-function createEventListener(navEntry) {
-	return (event) => {
-		if (navEntry.navParams.group || navEntry.navParams.disabled || navEntry.navController.locked) return;
-		else if (event.type === "mousedown" && !navEntry.navController.options.activateOnMouseUp || event.type === "mouseup" && navEntry.navController.options.activateOnMouseUp) {
-			if (event.target === navEntry.element) navEntry.activate(true);
-		} else if (event.type === "mouseup" || event.type === "focus") {
-			if (event.target === navEntry.element) navEntry.focus(true);
-		} else if (event.type === "mousemove") {
-			if (event.target === navEntry.element && navEntry.navValue !== NavValue.Active) navEntry.focus(true);
-		} else if (event.type === "blur" || event.type === "mouseleave") {
-			if (event.target === navEntry.element) {
-				navEntry.activate(false);
-				navEntry.focus(false);
-			}
-		}
-	};
-}
-/**
-* A class that is attached to all navigable elements. It is attached to the
-* {@link navEntryPropertyKey} property.
-*
-* @category Internal
-*/
-var NavEntry = class {
-	element;
-	navParams;
-	navTreeNode;
-	navValue;
-	/** Use a singular event listener for all events so it can be removed. */
-	eventListener = createEventListener(this);
-	constructor(element, navController, navParams) {
-		this.element = element;
-		this.navParams = navParams;
-		this.attachListeners();
-		this.navController = navController;
-	}
-	/** Set the {@link NavController} and add this instance to it. */
-	set navController(navController) {
-		if (this._navController !== navController) {
-			this._navController?.removeNavEntry(this);
-			this._navController = navController;
-			navController.addNavEntry(this);
-		}
-	}
-	/** Set the current {@link NavController}. */
-	get navController() {
-		assert.isDefined(this._navController, "this.navController has not been set in NavEntry constructor yet.");
-		return this._navController;
-	}
-	/** Clear all nav values from the element, just leave the plain attribute (without a value). */
-	clearNavValue() {
-		if (this.navParams.group || this.navController.locked) return;
-		makeWritable(this).navValue = void 0;
-		this.element.setAttribute(navAttribute.name, "");
-		if (isElementFocused(this.element)) this.element.blur();
-	}
-	/** Focus or blur the element. */
-	focus(enabled, skipListener) {
-		const previousNavValue = this.navValue;
-		const alreadySet = enabled === (previousNavValue === NavValue.Focused);
-		if (this.navParams.group || this.navController.locked || alreadySet || !enabled && this.navController.options.alwaysRequireFocused) return;
-		if (enabled) {
-			this.setNavValue(NavValue.Focused);
-			if (!isElementFocused(this.element)) this.element.focus();
-		} else {
-			this.removeNavValue(NavValue.Focused);
-			if (isElementFocused(this.element)) this.element.blur();
-		}
-		if (!skipListener) this.navParams.listeners?.focus?.({
-			element: this.element,
-			navEntry: this,
-			enabled,
-			previousNavValue
-		});
-		return this.navController.triggerNavEntry(this, enabled, NavAction.Focus);
-	}
-	/** Activate or deactivate the element. */
-	activate(enabled) {
-		const previousNavValue = this.navValue;
-		const alreadySet = enabled === (previousNavValue === NavValue.Active);
-		if (this.navParams.group || this.navController.locked || alreadySet) return;
-		this.focus(enabled, true);
-		if (enabled) this.setNavValue(NavValue.Active);
-		else this.setNavValue(NavValue.Focused);
-		this.navParams.listeners?.activate?.({
-			element: this.element,
-			navEntry: this,
-			enabled,
-			previousNavValue
-		});
-		return this.navController.triggerNavEntry(this, enabled, NavAction.Activate);
-	}
-	/** Set the given {@link NavValue} on the element. */
-	setNavValue(navValue) {
-		makeWritable(this).navValue = navValue;
-		this.element.setAttribute(navAttribute.name, navValue);
-	}
-	/** Remove the given {@link NavValue}, if it exists, from the element. */
-	removeNavValue(navValue) {
-		if (this.navValue === navValue) {
-			makeWritable(this).navValue = void 0;
-			this.element.setAttribute(navAttribute.name, "");
-		}
-	}
-	/** Attach default mouse and focus listeners. */
-	attachListeners() {
-		this.element.addEventListener("mousemove", this.eventListener, true);
-		this.element.addEventListener("mouseleave", this.eventListener, true);
-		this.element.addEventListener("mousedown", this.eventListener, true);
-		this.element.addEventListener("mouseup", this.eventListener, true);
-		this.element.addEventListener("focus", this.eventListener, true);
-		this.element.addEventListener("blur", this.eventListener, true);
-	}
-};
-// ../../node_modules/device-navigation/dist/util/attributes.js
-/**
-* Apply all given attribute key/value pairs to the given element.
-*
-* @category Internal
-*/
-function applyAttributes(element, attributes) {
-	Object.entries(attributes).forEach(([attributeName, attributeValue]) => {
-		if (check.isBoolean(attributeValue) && attributeValue) element.setAttribute(attributeName, "");
-		else if (check.isBoolean(attributeValue) || attributeValue == void 0) element.removeAttribute(attributeName);
-		else element.setAttribute(attributeName, String(attributeValue));
-	});
-}
-// ../../node_modules/device-navigation/dist/directives/modify-element.directive.js
-/**
-* Makes arbitrary modifications to the element that its attached to.
-*
-* @category Internal
-*/
-var modifyElement = e$5(class extends i {
-	element;
-	lastKey;
-	constructor(partInfo) {
-		super(partInfo);
-		this.element = extractElement(partInfo, "modifyElement");
-	}
-	render(renderKey, callback, updateCallback) {
-		if (renderKey !== this.lastKey) {
-			callback(this.element);
-			this.lastKey = renderKey;
-		}
-		updateCallback?.(this.element);
-		return E;
-	}
-});
-// ../../node_modules/device-navigation/dist/directives/nav.directive.js
-/**
-* Used to determine an element's initial {@link navAttribute} value.
-*
-* @category Internal
-*/
-function determineNavValue(params) {
-	if ("group" in params) return NavValue.Group;
-	else if (params.disabled) return NavValue.Disabled;
-	else return "";
-}
-/**
-* Mark an element for navigation.
-*
-* This automatically applies the `tabindex` attribute and all keyboard and mouse listeners needed
-* to enable `NavController` functionality.
-*
-* @category Main
-*/
-function nav(navController, params = {}) {
-	return modifyElement(stringify(omitObjectKeys(params, ["autoFocus", "listeners"])), (element) => {
-		navController.needsUpdate = true;
-		const isNavigable = !params.group && !params.disabled;
-		assert.instanceOf(element, HTMLElement);
-		const existingNavEntry = extractNavEntry(element);
-		const navEntry = existingNavEntry || new NavEntry(element, navController, params);
-		applyAttributes(element, {
-			[navAttribute.name]: isNavigable ? navEntry.navValue || determineNavValue(params) : determineNavValue(params),
-			tabindex: isNavigable ? 0 : -1
-		});
-		if (hasNavEntry(element)) {
-			navEntry.navParams = params;
-			navEntry.navController = navController;
-		} else element[navEntryPropertyKey] = navEntry;
-		if (!existingNavEntry && params.autoFocus && isNavigable) window.requestAnimationFrame(() => {
-			extractNavEntry(element)?.focus(true);
-		});
-		if (isNavigable) element.style.setProperty("cursor", "pointer");
-		else element.style.removeProperty("cursor");
-		navController.queueDefaultFocus(true);
-	}, (element) => {
-		const navEntry = extractNavEntry(element);
-		if (navEntry) navEntry.navParams = {
-			...navEntry.navParams,
-			listeners: params.listeners
-		};
-	});
-}
-// ../../node_modules/device-navigation/dist/nav-controller/enter-into.js
-/**
-* Enter into the currently focused node's children. Focuses the first child. Fails if there are no
-* children to focus.
-*
-* @category Internal
-*/
-function enterInto(navTree, currentlyFocused) {
-	if (!currentlyFocused) return {
-		success: false,
-		reason: "no focused node to enter into",
-		direction: void 0,
-		navAction: NavAction.Enter
-	};
-	else if (!currentlyFocused.position.node.children.length) return {
-		success: false,
-		reason: "no children to enter into",
-		direction: void 0,
-		navAction: NavAction.Enter
-	};
-	const newNode = currentlyFocused.position.node.children[0]?.[0];
-	if (!newNode) return {
-		success: false,
-		reason: "failed to find first child to enter into",
-		direction: void 0,
-		navAction: NavAction.Enter
-	};
-	focusElement(newNode.element);
-	return {
-		success: true,
-		defaulted: false,
-		wrapped: false,
-		newElement: newNode.element,
-		direction: void 0,
-		navAction: NavAction.Enter,
-		coords: {
-			x: 0,
-			y: 0
-		}
-	};
-}
-// ../../node_modules/device-navigation/dist/nav-tree/walk-nav-tree.js
-/**
-* Walk each node in the tree with a depth-first traversal. Walking stops if the callback returns
-* true.
-*
-* @category Internal
-* @returns The nav tree node that the callback returned `true` on, if any. Otherwise, `undefined`.
-*/
-function walkNavTree(tree, callback) {
-	return walkRecursively([{
-		ancestorChain: [],
-		node: tree,
-		nodeCoords: {
-			x: 0,
-			y: 0
-		}
-	}], tree.children, callback);
-}
-function walkRecursively(ancestorChain, children, callback) {
-	for (let y = 0; y < children.length; y++) {
-		const row = children[y];
-		for (let x = 0; x < row.length; x++) {
-			const node = row[x];
-			if (!node) continue;
-			const walkResult = {
-				ancestorChain,
-				nodeCoords: {
-					x,
-					y
-				},
-				node
-			};
-			if (callback(walkResult)) return walkResult;
-			const result = walkRecursively(ancestorChain.concat(walkResult), node.children, callback);
-			if (result) return result;
-		}
-	}
-}
-/**
-* Finds the given {@link NavEntry} in the given {@link NavTree}. If it does not exist, error out.
-*
-* @category Internal
-* @throws Error if the {@link NavEntry} is not found in the {@link NavTree}.
-*/
-function findNavTreeNodeByNavEntry(navTree, navEntry) {
-	const walkResult = walkNavTree(navTree, ({ node }) => {
-		return !node.root && node.navEntry === navEntry;
-	});
-	if (!walkResult) throw new Error("Failed to find NavEntry in NavTree.");
-	return walkResult;
-}
-// ../../node_modules/device-navigation/dist/nav-controller/exit-out-of.js
-/**
-* Shift focus from the currently focused node to its parent. If there is no parent, or rather if
-* the parent is the tree root, this returns a failure result.
-*
-* @category Internal
-*/
-function exitOutOf(navTree, currentlyFocused) {
-	if (!currentlyFocused) return {
-		success: false,
-		reason: "no focused node to exit out of",
-		direction: void 0,
-		navAction: NavAction.Exit
-	};
-	const closestGroupAncestor = currentlyFocused.position.ancestorChain.toReversed().find((ancestor) => !ancestor.node.root && !ancestor.node.navEntry.navParams.group)?.node;
-	if (!closestGroupAncestor || closestGroupAncestor.root) return {
-		success: false,
-		reason: "failed to find ancestor, nothing to exit to",
-		direction: void 0,
-		navAction: NavAction.Exit
-	};
-	const { nodeCoords } = findNavTreeNodeByNavEntry(navTree, closestGroupAncestor.navEntry);
-	focusElement(closestGroupAncestor.element);
-	return {
-		success: true,
-		defaulted: false,
-		wrapped: false,
-		newElement: closestGroupAncestor.element,
-		direction: void 0,
-		navAction: NavAction.Exit,
-		coords: nodeCoords
-	};
-}
-// ../../node_modules/device-navigation/dist/nav-controller/nav-controller-events.js
-/**
-* This event is emitted from `NavController` when a nav exit is triggered.
-*
-* @category Events
-*/
-var NavExitEvent = class extends defineTypedCustomEvent()("nav-exit") {};
-/**
-* This event is emitted from `NavController` when a nav activate is triggered.
-*
-* @category Events
-*/
-var NavActivateEvent = class extends defineTypedCustomEvent()("nav-activate") {};
-/**
-* This event is emitted from `NavController` when a nav focus is triggered.
-*
-* @category Events
-*/
-var NavFocusEvent = class extends defineTypedCustomEvent()("nav-focus") {};
-/**
-* This event is emitted from `NavController` when a nav enter is triggered.
-*
-* @category Events
-*/
-var NavEnterEvent = class extends defineTypedCustomEvent()("nav-enter") {};
-/**
-* This event is emitted from `NavController` when a normal navigation is triggered.
-*
-* @category Events
-*/
-var NavigateEvent = class extends defineTypedCustomEvent()("nav-navigate") {};
-/**
-* This event is emitted from `NavController` when a pibling navigation is triggered.
-*
-* @category Events
-*/
-var NavPiblingEvent = class extends defineTypedCustomEvent()("nav-navigate-pibling") {};
-// ../../node_modules/device-navigation/dist/nav-tree/nav-tree.js
-/**
-* Maps an `ElementTree` to a {@link NavTree}.
-*
-* @category Internal
-*/
-function mapTree(elementTree) {
-	return {
-		root: true,
-		children: mapTreeRecursively(elementTree)?.children || []
-	};
-}
-function mapTreeRecursively(elementTree) {
-	const element = elementTree.element;
-	if (!(element instanceof HTMLElement)) return;
-	const navEntry = extractNavEntry(element);
-	const children = expandChildren(elementTree);
-	if (!!navEntry?.navParams.group && !!children.length || !!children.length || !!navEntry) return {
-		root: false,
-		element,
-		navEntry,
-		children
-	};
-	else return;
-}
-function expandChildren(elementTreeNode) {
-	const rawNodes = [];
-	const rawChildren = [];
-	function pushNode(node) {
-		if (node.navEntry?.navParams.group && !node.children.length) return;
-		else if (!node.navEntry) {
-			/**
-			* A wide entry occupies multiple slots in its already-expanded children, so dedupe
-			* repeated references to avoid pushing (and re-expanding) the same entry many times.
-			*/
-			const pushed = /* @__PURE__ */ new Set();
-			node.children.forEach((row) => {
-				return row.forEach((child) => {
-					if (!pushed.has(child)) {
-						pushed.add(child);
-						pushNode(child);
-					}
-				});
-			});
-			return;
-		}
-		rawNodes.push({
-			height: node.navEntry.navParams.height || 1,
-			node,
-			x: node.navEntry.navParams.x,
-			y: node.navEntry.navParams.y || 0
-		});
-	}
-	elementTreeNode.children.forEach((child) => {
-		const newNode = mapTreeRecursively(child);
-		if (newNode) pushNode(newNode);
-	});
-	const maximumFiniteY = rawNodes.reduce((maximumY, rawNode) => {
-		return Math.max(maximumY, rawNode.y + (rawNode.height === 1e400 ? 0 : rawNode.height - 1));
-	}, 0);
-	rawNodes.forEach((rawNode) => {
-		createArray(rawNode.height === 1e400 ? maximumFiniteY - rawNode.y + 1 : rawNode.height, (offset) => rawNode.y + offset).forEach((y) => {
-			const row = getOrSet(rawChildren, y, () => {
-				return {
-					noX: [],
-					withX: [],
-					y
-				};
-			});
-			if (rawNode.x == void 0) row.noX.push(rawNode.node);
-			else row.withX.push({
-				x: rawNode.x,
-				node: rawNode.node
-			});
-		});
-	});
-	const maximumFiniteX = rawChildren.flatMap((row) => row.withX).reduce((maximumX, entry) => {
-		const entryWidth = entry.node.navEntry?.navParams.width || 1;
-		return Math.max(maximumX, entry.x + (entryWidth === 1e400 ? 0 : entryWidth - 1));
-	}, 0);
-	return rawChildren.sort((rowA, rowB) => {
-		return rowA.y - rowB.y;
-	}).map((row) => {
-		row.withX.sort((a, b) => {
-			return a.x - b.x;
-		});
-		row.withX.forEach(({ x, node }) => {
-			const width = node.navEntry?.navParams.width || 1;
-			/** Fill every x slot the entry spans so vertical nav into it works at any column. */
-			createArray(width === 1e400 ? maximumFiniteX - x + 1 : width, (offset) => x + offset).forEach((slot) => {
-				if (row.noX[slot]) row.noX.splice(slot, 0, node);
-				else row.noX[slot] = node;
-			});
-		});
-		return row.noX;
-	}).filter((row) => row.some(check.isTruthy));
-}
-// ../../node_modules/device-navigation/dist/nav-controller/nav-controller.js
-/**
-* Allows navigation around the nav tree contained within the given `rootElement`. If there is no
-* nav tree, all operations simply do nothing. For a full example, see
-* {@link https://github.com/electrovir/device-navigation/blob/dev/src/test/elements/vir-test-app.element.ts | vir-test-app.element.ts}.
-*
-* @category Main
-* @example
-*
-* ```ts
-* import {NavController, NavDirection} from 'device-navigation';
-*
-* const navController = new NavController(host);
-*
-* window.addEventListener('keydown', (event) => {
-*     if (event.code === 'ArrowDown') {
-*         navController.navigate({direction: NavDirection.Down, allowWrapper: false});
-*     } else if (event.code === 'ArrowUp') {
-*         navController.navigate({direction: NavDirection.Up, allowWrapper: false});
-*     }
-*     // etc. all other navigation directions
-* });
-* ```
-*/
-var NavController = class extends ListenTarget {
-	rootElement;
-	options;
-	constructor(rootElement, options = {}) {
-		super();
-		this.rootElement = rootElement;
-		this.options = options;
-	}
-	/** If `true`, the nav tree will rebuild on next operation. */
-	needsUpdate = false;
-	/** If true, all nav is prevented. */
-	locked = false;
-	navEntries = /* @__PURE__ */ new Set();
-	currentNavEntry;
-	cachedNavTree;
-	navigationPositionHistory = {
-		lastXByRow: /* @__PURE__ */ new Map(),
-		lastYByColumn: /* @__PURE__ */ new Map()
-	};
-	/**
-	* Invalidates remembered hole-navigation positions for the row and columns that the given
-	* position occupies.
-	*/
-	recordNavigationPosition(position) {
-		const navEntry = position.node.root ? void 0 : position.node.navEntry;
-		const entryX = navEntry?.navParams.x ?? position.nodeCoords.x;
-		const entryWidth = navEntry?.navParams.width || 1;
-		const entryY = navEntry?.navParams.y ?? position.nodeCoords.y;
-		const entryHeight = navEntry?.navParams.height || 1;
-		if (entryHeight === 1e400) this.navigationPositionHistory.lastXByRow.clear();
-		else createArray(entryHeight, (offset) => entryY + offset).forEach((entryRow) => {
-			this.navigationPositionHistory.lastXByRow.delete(entryRow);
-		});
-		if (entryWidth === 1e400) this.navigationPositionHistory.lastYByColumn.clear();
-		else createArray(entryWidth, (offset) => entryX + offset).forEach((entryColumn) => {
-			this.navigationPositionHistory.lastYByColumn.delete(entryColumn);
-		});
-	}
-	/** Gets or builds the current nav tree. */
-	getNavTree() {
-		if (this.needsUpdate || !this.cachedNavTree) {
-			this.needsUpdate = false;
-			const navTree = this.buildNavTree();
-			this.syncCurrentNavEntry(navTree);
-			return navTree;
-		} else return this.cachedNavTree;
-	}
-	/** Clears the current nav entry and disconnect listener when it matches the active entry. */
-	clearCurrentNavEntry(currentNavEntry) {
-		currentNavEntry?.removeDisconnectListener();
-		if (!currentNavEntry || this.currentNavEntry === currentNavEntry) this.currentNavEntry = void 0;
-	}
-	/** Updates the current nav entry's position after the nav tree changes. */
-	syncCurrentNavEntry(navTree) {
-		const currentNavEntry = this.currentNavEntry;
-		if (!currentNavEntry) return;
-		try {
-			const position = findNavTreeNodeByNavEntry(navTree, currentNavEntry.entry);
-			if (currentNavEntry.entry.navParams.group || currentNavEntry.entry.navParams.disabled) this.clearCurrentNavEntry(currentNavEntry);
-			else {
-				this.currentNavEntry = {
-					...currentNavEntry,
-					position
-				};
-				if (currentNavEntry.position.nodeCoords.x !== position.nodeCoords.x || currentNavEntry.position.nodeCoords.y !== position.nodeCoords.y) this.recordNavigationPosition(position);
-			}
-		} catch {
-			this.clearCurrentNavEntry(currentNavEntry);
-		}
-	}
-	/** Focus the default element for the whole tree. */
-	focusDefaultElement() {
-		findDefaultChild(this.getNavTree().children)?.node.navEntry.focus(true);
-	}
-	/**
-	* Schedules a post-render pass that ensures a valid nav entry is focused when
-	* `alwaysRequireFocused` is enabled.
-	*
-	* This reconciles controller state after dynamic DOM updates: it keeps the current entry when
-	* it still exists in the rebuilt nav tree, clears it when it was removed or became
-	* non-navigable, and focuses the tree's default entry when no current entry remains.
-	*
-	* @internal
-	*/
-	queueDefaultFocus(force = false) {
-		if (this.options.alwaysRequireFocused && (force || !this.currentNavEntry)) {
-			this.needsUpdate = true;
-			requestAnimationFrame(() => {
-				const currentNavEntry = this.currentNavEntry;
-				if (currentNavEntry) {
-					this.getNavTree();
-					if (this.currentNavEntry) {
-						currentNavEntry.entry.focus(true);
-						return;
-					}
-				}
-				if (!this.currentNavEntry) this.focusDefaultElement();
-			});
-		}
-	}
-	/** Add a new {@link NavEntry} to this controller. */
-	addNavEntry(navEntry) {
-		this.needsUpdate = true;
-		this.navEntries.add(navEntry);
-		this.queueDefaultFocus();
-	}
-	/** Remove a {@link NavEntry} from this controller. */
-	removeNavEntry(navEntry) {
-		this.needsUpdate = true;
-		this.navEntries.delete(navEntry);
-		this.queueDefaultFocus();
-	}
-	/** Sets the current nav entry with the given action. */
-	triggerNavEntry(navEntry, enabled, navAction) {
-		if (this.locked) return {
-			success: false,
-			direction: void 0,
-			navAction,
-			reason: "NavController is locked."
-		};
-		else if (!navEntry) return {
-			success: false,
-			direction: void 0,
-			navAction,
-			reason: "No nav entry to operate on."
-		};
-		const position = walkNavTree(this.getNavTree(), ({ node }) => {
-			return !node.root && node.navEntry === navEntry;
-		});
-		if (!position) return {
-			success: false,
-			direction: void 0,
-			navAction,
-			reason: "Nav entry is not in the current nav tree."
-		};
-		if (enabled) {
-			this.navEntries.forEach((nestedNavEntry) => {
-				if (nestedNavEntry !== navEntry) nestedNavEntry.clearNavValue();
-			});
-			this.currentNavEntry?.removeDisconnectListener();
-			this.currentNavEntry = {
-				entry: navEntry,
-				navAction,
-				position,
-				removeDisconnectListener: listenToElementDisconnect(navEntry.element, () => {
-					if (this.currentNavEntry?.entry.element === navEntry.element) {
-						this.needsUpdate = true;
-						this.currentNavEntry = void 0;
-						this.queueDefaultFocus();
-					}
-				})
-			};
-			this.recordNavigationPosition(position);
-		} else if (this.currentNavEntry?.entry === navEntry && this.currentNavEntry.navAction === navAction && !this.options.alwaysRequireFocused) {
-			this.currentNavEntry.removeDisconnectListener();
-			this.currentNavEntry = void 0;
-		}
-		const result = {
-			success: true,
-			defaulted: false,
-			direction: void 0,
-			newElement: navEntry.element,
-			wrapped: false,
-			navAction,
-			coords: position.nodeCoords
-		};
-		if (enabled) {
-			if (navAction === NavAction.Activate) this.dispatch(new NavActivateEvent({ detail: result }));
-			else if (navAction === NavAction.Focus) this.dispatch(new NavFocusEvent({ detail: result }));
-		}
-		return result;
-	}
-	/** Navigate around the nav tree. */
-	navigate({ direction, allowWrapping, blockPerpendicularNavigation, shouldSkipHoles }) {
-		if (this.locked) return {
-			success: false,
-			direction,
-			navAction: NavAction.Navigate,
-			reason: "NavController is locked."
-		};
-		const result = navigate({
-			navTree: this.getNavTree(),
-			currentlyFocused: this.currentNavEntry,
-			direction,
-			allowWrapping,
-			shouldSkipHoles: !!shouldSkipHoles,
-			blockPerpendicularNavigation: !!blockPerpendicularNavigation,
-			navigationPositionHistory: this.navigationPositionHistory
-		});
-		this.dispatch(new NavigateEvent({ detail: result }));
-		return result;
-	}
-	enterInto({ fallbackToActivate } = {}) {
-		if (this.locked) return {
-			success: false,
-			direction: void 0,
-			navAction: NavAction.Enter,
-			reason: "NavController is locked."
-		};
-		const result = enterInto(this.getNavTree(), this.currentNavEntry);
-		if (!result.success && fallbackToActivate) return this.activate();
-		else {
-			this.dispatch(new NavEnterEvent({ detail: result }));
-			return result;
-		}
-	}
-	/** Activate the currently focused nav entry. */
-	activate() {
-		if (this.locked) return {
-			success: false,
-			direction: void 0,
-			navAction: NavAction.Activate,
-			reason: "NavController is locked."
-		};
-		else if (!this.currentNavEntry?.entry) return {
-			success: false,
-			direction: void 0,
-			navAction: NavAction.Activate,
-			reason: "No focused NavEntry to activate."
-		};
-		const result = this.currentNavEntry.entry.activate(true);
-		if (result) return result;
-		else return {
-			success: false,
-			direction: void 0,
-			navAction: NavAction.Activate,
-			reason: "Cannot activate a group"
-		};
-	}
-	/** Deactivate the currently active nav entry. */
-	deactivate() {
-		if (this.locked) return {
-			success: false,
-			direction: void 0,
-			navAction: NavAction.Activate,
-			reason: "NavController is locked."
-		};
-		else if (this.currentNavEntry?.navAction !== NavAction.Activate) return {
-			success: false,
-			direction: void 0,
-			navAction: NavAction.Activate,
-			reason: "No active NavEntry to deactivate."
-		};
-		const result = this.currentNavEntry.entry.activate(false);
-		if (result) return result;
-		else return {
-			success: false,
-			direction: void 0,
-			navAction: NavAction.Activate,
-			reason: "Cannot deactivate a group"
-		};
-	}
-	/**
-	* Shift focus from the currently focused node to its parent. If there is no parent, or rather
-	* if the parent is the tree root, this fails.
-	*/
-	exitOutOf() {
-		if (this.locked) return {
-			success: false,
-			direction: void 0,
-			navAction: NavAction.Exit,
-			reason: "NavController is locked."
-		};
-		const navTree = this.getNavTree();
-		if (this.currentNavEntry?.navAction === NavAction.Activate) this.currentNavEntry.entry.focus(true);
-		const result = exitOutOf(navTree, this.currentNavEntry);
-		this.dispatch(new NavExitEvent({ detail: result }));
-		return result;
-	}
-	/** Navigate to siblings of the parent of the currently focused element, if they exist. */
-	navigatePibling({ allowWrapping, direction, blockPerpendicularNavigation, shouldSkipHoles }) {
-		if (this.locked) return {
-			success: false,
-			direction,
-			navAction: NavAction.Pibling,
-			reason: "NavController is locked."
-		};
-		const navTree = this.getNavTree();
-		const result = {
-			...this.currentNavEntry ? navigatePibling({
-				currentlyFocused: this.currentNavEntry,
-				direction,
-				allowWrapping,
-				shouldSkipHoles: !!shouldSkipHoles,
-				blockPerpendicularNavigation: !!blockPerpendicularNavigation
-			}) : navigate({
-				navTree,
-				currentlyFocused: void 0,
-				direction,
-				allowWrapping,
-				shouldSkipHoles: !!shouldSkipHoles,
-				blockPerpendicularNavigation: !!blockPerpendicularNavigation,
-				navigationPositionHistory: this.navigationPositionHistory
-			}),
-			navAction: NavAction.Pibling
-		};
-		this.dispatch(new NavPiblingEvent({ detail: result }));
-		return result;
-	}
-	/** Builds the latest tree, sets it internally, and returns it. */
-	buildNavTree() {
-		const tree = mapTree(getNestedChildrenTree(this.rootElement));
-		this.cachedNavTree = tree;
-		return tree;
-	}
-};
-// ../../node_modules/page-active/dist/page-active.observable.js
-var globalDocument = globalThis.document;
-/**
-* The observable that keeps track of page activation. This is not exported by the package as we
-* can't have multiple instances of it.
-*/
-var PageActiveObservable = class extends Observable {
-	constructor() {
-		super({
-			defaultValue: !!globalDocument && !globalDocument.hidden,
-			equalityCheck: check.strictEquals
-		});
-		if (!globalDocument) return;
-		const visibilityHandler = (event) => this.updateVisibility(event, globalDocument);
-		[
-			"visibilitychange",
-			"pageshow",
-			"pagehide",
-			"focus",
-			"blur"
-		].forEach((eventType) => globalThis.addEventListener(eventType, visibilityHandler));
-	}
-	updateVisibility(event, document) {
-		const isChangeToActive = activeEvents.includes(event.type);
-		const isChangeToInactive = inactiveEvents.includes(event.type);
-		const isActiveNow = isChangeToActive || !isChangeToInactive && (document.hasFocus() || !document.hidden);
-		this.setValue(isActiveNow);
-	}
-};
-var inactiveEvents = [
-	"blur",
-	"focusout",
-	"pagehide"
-];
-var activeEvents = [
-	"focus",
-	"focusin",
-	"pageshow"
-];
-// ../../node_modules/page-active/dist/index.js
-var pageActiveObservable = new PageActiveObservable();
-/**
-* Listen to changes in page activation.
-*
-* @category Main
-* @returns A callback used to remove the listener.
-*/
-function listenToPageActivation(fireImmediately, listener) {
-	return pageActiveObservable.listen(fireImmediately, listener);
-}
-// ../vira/src/util/popover-manager.ts
-/**
-* Used to prevent popovers from closing when a text input is active.
-*
-* @category Internal
-*/
-function isInputLikeElement(element) {
-	return element instanceof HTMLInputElement && (element.type === "text" || element.type === "search" || element.type === "email" || element.type === "url" || element.type === "tel" || element.type === "password" || element.type === "number") || element instanceof HTMLTextAreaElement || element instanceof HTMLElement && element.isContentEditable;
-}
-/**
-* Whether a keyboard click (a click with `detail` of `0`) came from pressing Enter in a text input,
-* which browsers turn into a click on the form's first button.
-*
-* @category Internal
-*/
-function isTextInputActive() {
-	let isActive = false;
-	walkActiveElement(({ element }) => {
-		isActive = isInputLikeElement(element);
-		return isActive;
-	});
-	return isActive;
-}
-/**
-* Determines if a mouse event landed on a scrollbar rather than on element content. Scrollbar
-* interactions fire mouse events on the scrolling element itself (or on `<html>` for the page
-* scrollbar), so an outside-click check would otherwise treat dragging a scrollbar as a click away
-* from the popover and dismiss it mid-drag.
-*
-* @category Internal
-*/
-function isMouseEventOnScrollbar(event) {
-	const target = event.composedPath()[0];
-	if (!(target instanceof Element) || globalThis.getComputedStyle(target).display === "inline") return false;
-	const rect = target.getBoundingClientRect();
-	/**
-	* `clientLeft` and `clientTop` are the border widths, which also include the scrollbar itself
-	* when it's rendered on the leading edge (RTL layouts).
-	*/
-	const clientLeft = rect.left + target.clientLeft;
-	const clientTop = rect.top + target.clientTop;
-	const outsideHorizontally = event.clientX < clientLeft || event.clientX >= clientLeft + target.clientWidth;
-	const outsideVertically = event.clientY < clientTop || event.clientY >= clientTop + target.clientHeight;
-	return outsideHorizontally && target.scrollHeight > target.clientHeight || outsideVertically && target.scrollWidth > target.clientWidth;
-}
-/**
-* The corners, in winding order, of the area that keeps a hover popover open: the popover, the
-* anchor, and the cone from the popover's edge facing the anchor to the anchor's edge facing the
-* popover. Assumes the popover is above or below the anchor.
-*
-* @category Internal
-*/
-function getPopoverHoverArea({ anchorRect, popoverRect }) {
-	const isPopoverAbove = popoverRect.top + popoverRect.bottom < anchorRect.top + anchorRect.bottom;
-	const popoverFarY = isPopoverAbove ? popoverRect.top : popoverRect.bottom;
-	const popoverNearY = isPopoverAbove ? popoverRect.bottom : popoverRect.top;
-	const anchorNearY = isPopoverAbove ? anchorRect.top : anchorRect.bottom;
-	const anchorFarY = isPopoverAbove ? anchorRect.bottom : anchorRect.top;
-	return [
-		{
-			x: popoverRect.left,
-			y: popoverFarY
-		},
-		{
-			x: popoverRect.right,
-			y: popoverFarY
-		},
-		{
-			x: popoverRect.right,
-			y: popoverNearY
-		},
-		{
-			x: anchorRect.right,
-			y: anchorNearY
-		},
-		{
-			x: anchorRect.right,
-			y: anchorFarY
-		},
-		{
-			x: anchorRect.left,
-			y: anchorFarY
-		},
-		{
-			x: anchorRect.left,
-			y: anchorNearY
-		},
-		{
-			x: popoverRect.left,
-			y: popoverNearY
-		}
-	];
-}
-/**
-* Whether `point` is inside {@link getPopoverHoverArea}.
-*
-* @category Internal
-*/
-function isPointInPopoverHoverArea({ point, ...rects }) {
-	const corners = getPopoverHoverArea(rects);
-	/** Ray casting: count the edges that a ray going right from `point` crosses. */
-	return corners.reduce((isInside, corner, index) => {
-		const previous = assertWrap.isDefined(corners.at(index - 1));
-		return corner.y > point.y !== previous.y > point.y && point.x < (previous.x - corner.x) * (point.y - corner.y) / (previous.y - corner.y) + corner.x ? !isInside : isInside;
-	}, false);
-}
-/**
-* The interaction on the anchor element that shows and hides a popover.
-*
-* @category Popover
-*/
-var PopoverTrigger = /* @__PURE__ */ function(PopoverTrigger) {
-	/**
-	* Shows the popover shortly after the anchor is hovered or focused and hides it when the anchor
-	* is no longer hovered or focused. An open popover stays open while the pointer moves from the
-	* anchor onto it (through the area between them) and while the pointer is over it.
-	*/
-	PopoverTrigger["Hover"] = "hover";
-	/** Toggles the popover when the anchor is clicked. An arrow key opens it. */
-	PopoverTrigger["Click"] = "click";
-	/**
-	* Toggles the popover as soon as the mouse is pressed on the anchor, so it can be dragged over
-	* the popover's contents and released on one of them. Keyboard clicks and arrow keys also
-	* work.
-	*/
-	PopoverTrigger["Mousedown"] = "mousedown";
-	/**
-	* Toggles the popover the way a native context menu opens: on a right mousedown, a ctrl+left
-	* mousedown, or a touch held still on the anchor. The Menu key and Shift+F10 open it. The
-	* browser's own context menu is suppressed. A left click on the anchor while the popover is
-	* open closes it without reaching the anchor's contents. Otherwise, left clicks and taps are
-	* left to the anchor's contents.
-	*/
-	PopoverTrigger["ContextMenu"] = "context-menu";
-	return PopoverTrigger;
-}({});
-var defaultDelays = { ["hover"]: { milliseconds: 300 } };
-function listenToAnchor(anchor, eventName, listener) {
-	return listenTo(anchor, eventName, (event) => {
-		listener(event);
-	});
-}
-/**
-* How long a touch must be held on a {@link PopoverTrigger.ContextMenu} anchor to open it.
-*
-* @category Internal
-*/
-var popoverLongPressDuration = { milliseconds: 500 };
-/**
-* Set on a {@link PopoverTrigger.ContextMenu} anchor while a touch is held on it, until the hold
-* opens the popover or is abandoned. Style it to show that the hold is working. It is removed right
-* before the popover opens, so make leaving the style instant: otherwise the popover is positioned
-* against the anchor while it is still changing back.
-*
-* @category Internal
-*/
-var popoverLongPressAttribute = "data-popover-long-press";
-/** How far, in pixels, a touch can drift before it stops counting as a long press. */
-var longPressMaxDistance = 10;
-var anchorListeners = {
-	["hover"](popoverManager, anchor) {
-		return [
-			listenToAnchor(anchor, "mouseenter", () => {
-				popoverManager.scheduleShow();
-			}),
-			listenToAnchor(anchor, "focusin", () => {
-				popoverManager.scheduleShow();
-			}),
-			listenToAnchor(anchor, "mouseleave", (event) => {
-				popoverManager.hideOnHoverExit(event);
-			}),
-			listenToAnchor(anchor, "focusout", () => {
-				/** Clicking text in the popover to select it moves focus off the anchor. */
-				if (!popoverManager.isHovered()) popoverManager.hide();
-			})
-		];
-	},
-	["click"](popoverManager, anchor) {
-		return [listenToAnchor(anchor, "click", (event) => {
-			if (event.detail !== 0 || !isTextInputActive()) popoverManager.toggle();
-		}), listenToAnchor(anchor, "keydown", (event) => {
-			popoverManager.openOnArrow(event);
-		})];
-	},
-	["mousedown"](popoverManager, anchor) {
-		return [
-			listenToAnchor(anchor, "mousedown", (event) => {
-				if (event.button === 0 && !isMouseEventOnScrollbar(event)) {
-					const target = event.composedPath()[0];
-					if (!(target instanceof Element && isInputLikeElement(target))) {
-						/**
-						* Without this, WebKit scrolls the anchor's scroll containers when the
-						* pointer is dragged past their edges on the way to a popover item.
-						*/
-						event.preventDefault();
-						/** Preventing the default also prevents the focus that mousedown gives. */
-						event.composedPath().find((eventTarget) => {
-							return eventTarget instanceof HTMLElement && eventTarget.tabIndex >= 0;
-						})?.focus({
-							preventScroll: true,
-							/** Otherwise a mouse click shows the keyboard focus ring. */
-							focusVisible: false
-						});
-					}
-					popoverManager.toggle();
-				}
-			}),
-			listenToAnchor(anchor, "click", (event) => {
-				/** Mouse clicks were already handled by the mousedown. */
-				if (event.detail === 0 && !isTextInputActive()) popoverManager.toggle();
-			}),
-			listenToAnchor(anchor, "keydown", (event) => {
-				popoverManager.openOnArrow(event);
-			})
-		];
-	},
-	["context-menu"](popoverManager, anchor) {
-		/**
-		* Set by a press that toggled the popover, so the click some browsers still fire for it
-		* (Firefox for a ctrl+click, mobile browsers after a long press) doesn't also activate the
-		* anchor's contents. Reset by the next press because browsers that skip that click would
-		* otherwise leave it set for a later, real click.
-		*/
-		let isClickSuppressed = false;
-		let longPress;
-		function cancelLongPress() {
-			clearTimeout(longPress?.timeout);
-			longPress = void 0;
-			anchor.removeAttribute(popoverLongPressAttribute);
-		}
-		/**
-		* Aborts the listeners that swallow the mouse events a long press's release still fires.
-		* Without them, Android and iOS send the release's mouseup and click to whatever the finger
-		* lifts over, which is now the popover, so it picks a menu item.
-		*/
-		let releaseSwallower;
-		function stopSwallowingRelease() {
-			releaseSwallower?.abort();
-			releaseSwallower = void 0;
-		}
-		function swallowRelease() {
-			stopSwallowingRelease();
-			const controller = new AbortController();
-			releaseSwallower = controller;
-			function swallow(event) {
-				event.stopImmediatePropagation();
-				event.preventDefault();
-				if (event.type === "click") stopSwallowingRelease();
-			}
-			[
-				"mousedown",
-				"mouseup",
-				"click"
-			].forEach((eventName) => {
-				globalThis.addEventListener(eventName, swallow, {
-					capture: true,
-					signal: controller.signal
-				});
-			});
-			/** A browser that skips the release's click must not swallow the next real press. */
-			globalThis.addEventListener("pointerdown", stopSwallowingRelease, {
-				capture: true,
-				signal: controller.signal
-			});
-		}
-		return [
-			stopSwallowingRelease,
-			listenToAnchor(anchor, "pointerdown", (event) => {
-				isClickSuppressed = false;
-				cancelLongPress();
-				if (event.pointerType !== "touch") return;
-				longPress = {
-					pointerId: event.pointerId,
-					start: {
-						x: event.clientX,
-						y: event.clientY
-					},
-					timeout: setTimeout(() => {
-						cancelLongPress();
-						swallowRelease();
-						popoverManager.toggle();
-					}, popoverLongPressDuration.milliseconds)
-				};
-				anchor.setAttribute(popoverLongPressAttribute, "");
-			}),
-			listenToAnchor(anchor, "pointermove", (event) => {
-				if (longPress && event.pointerId === longPress.pointerId && Math.hypot(event.clientX - longPress.start.x, event.clientY - longPress.start.y) > longPressMaxDistance) cancelLongPress();
-			}),
-			listenToAnchor(anchor, "pointerup", cancelLongPress),
-			listenToAnchor(anchor, "pointercancel", cancelLongPress),
-			listenToAnchor(anchor, "mousedown", (event) => {
-				if (event.button === 2 || event.button === 0 && event.ctrlKey) {
-					isClickSuppressed = true;
-					popoverManager.toggle();
-				} else if (event.button === 0 && popoverManager.isOpen()) {
-					isClickSuppressed = true;
-					popoverManager.hide();
-				}
-			}),
-			listenToAnchor(anchor, "contextmenu", (event) => {
-				event.preventDefault();
-			}),
-			listenTo(anchor, "click", (event) => {
-				if (isClickSuppressed) {
-					isClickSuppressed = false;
-					event.stopPropagation();
-					event.preventDefault();
-				}
-			}, { 
-			/** So it runs before the listeners on the anchor's contents. */
-capture: true }),
-			listenToAnchor(anchor, "keydown", (event) => {
-				if (event.code === "ContextMenu" || event.shiftKey && event.code === "F10") {
-					event.preventDefault();
-					popoverManager.scheduleShow();
-				}
-			})
-		];
-	}
-};
-/**
-* Opens and closes a single `popover` element that is anchored to another element: it opens the
-* popover in response to the anchor's interactions (see {@link PopoverTrigger}) and closes it on
-* Escape, an outside mousedown, or the page going inactive. Style the popover with
-* `createAnchoredPopoverStyles`.
-*
-* @category Popover
-*/
-var PopoverManager = class {
-	navController;
-	anchor;
-	options;
-	/** The most recently opened popover. */
-	popover;
-	showTimeout;
-	/** Closes the popover after `options.timeout`. */
-	hideTimeout;
-	/** Removes the listeners for the current anchor and `trigger`. */
-	removeAnchorListeners;
-	/** Removes the global listeners attached while the popover is open. */
-	removeOpenListeners;
-	/** Removes the pointer listener attached by {@link PopoverManager.hideOnHoverExit}. */
-	removeHoverListener;
-	constructor(navController) {
-		this.navController = navController;
-	}
-	/** Whether the popover is open. */
-	isOpen() {
-		return !!this.popover?.matches(":popover-open");
-	}
-	/** Call this each time the anchor or options might have changed. The `popover` directive does. */
-	update(anchor, options) {
-		const previousTrigger = this.options?.trigger;
-		this.options = options;
-		if (anchor === this.anchor && options.trigger === previousTrigger) return;
-		this.removeAnchorListeners?.();
-		this.anchor = anchor;
-		const removeListeners = check.isBoolean(options.trigger) ? [] : anchorListeners[options.trigger](this, anchor);
-		this.removeAnchorListeners = () => {
-			removeListeners.forEach((removeListener) => removeListener());
-		};
-		this.applyForcedState();
-	}
-	/** Opens or closes the popover when `trigger` is `true` or `false`. */
-	applyForcedState() {
-		if (this.options?.trigger === true)
- /**
-		* Deferred because on first render lit updates directives before inserting the template
-		* into the document, and a disconnected popover cannot open.
-		*/
-		queueMicrotask(() => {
-			if (this.options?.trigger === true) this.scheduleShow();
-		});
-		else if (this.options?.trigger === false) this.close();
-	}
-	/** Opens the popover right away. */
-	show() {
-		clearTimeout(this.showTimeout);
-		this.showTimeout = void 0;
-		if (!this.anchor || !this.options || this.isOpen()) return;
-		this.popover = this.options.getPopover();
-		this.popover.showPopover({ source: this.anchor });
-		this.removeOpenListeners = this.attachOpenListeners();
-		if (this.options.timeout) this.hideTimeout = setTimeout(() => {
-			this.hide();
-		}, convertDuration(this.options.timeout, { milliseconds: true }).milliseconds);
-	}
-	/** Closes the popover, unless `trigger` forces it open, and cancels a scheduled show. */
-	hide() {
-		if (this.options?.trigger !== true) this.close();
-	}
-	/**
-	* Whether the pointer is over the anchor, or over the open popover or the area between them
-	* after leaving the anchor.
-	*/
-	isHovered() {
-		return !!this.removeHoverListener || !!this.anchor?.matches(":hover");
-	}
-	/**
-	* Call this when the pointer leaves the anchor. Hides the popover once the pointer is outside
-	* of the anchor, the popover, and the area between them, so the pointer can travel to the
-	* popover without closing it.
-	*/
-	hideOnHoverExit(event) {
-		if (!this.isOpen() || this.options?.closeOnAnchorLeave || !this.isInHoverArea(event)) {
-			this.hide();
-			return;
-		}
-		this.removeHoverListener ||= listenToGlobal("mousemove", (moveEvent) => {
-			if (!this.isInHoverArea(moveEvent)) {
-				this.removeHoverListener?.();
-				this.removeHoverListener = void 0;
-				this.hide();
-			}
-		}, {
-			capture: true,
-			passive: true
-		});
-	}
-	/** Opens the popover after `options.delay`. */
-	scheduleShow() {
-		if (this.showTimeout || this.isOpen() || !this.options) return;
-		const rawDelay = this.options.delay || (check.isBoolean(this.options.trigger) ? {} : defaultDelays[this.options.trigger]);
-		const delay = rawDelay && convertDuration(rawDelay, { milliseconds: true });
-		if (delay && delay.milliseconds > 0) this.showTimeout = setTimeout(() => {
-			this.show();
-		}, delay.milliseconds);
-		else this.show();
-	}
-	/** Opens the popover, or closes it (and cancels a delayed open). */
-	toggle() {
-		if (this.isOpen() || this.showTimeout) this.hide();
-		else this.scheduleShow();
-	}
-	/** Opens a closed popover when an arrow key is pressed. */
-	openOnArrow(event) {
-		if (event.code.startsWith("Arrow")) this.scheduleShow();
-	}
-	/** Closes the popover and removes all listeners. */
-	destroy() {
-		this.removeAnchorListeners?.();
-		this.removeAnchorListeners = void 0;
-		this.anchor = void 0;
-		this.close();
-	}
-	/** Closes the popover even when `trigger` forces it open. */
-	close() {
-		clearTimeout(this.showTimeout);
-		this.showTimeout = void 0;
-		clearTimeout(this.hideTimeout);
-		this.hideTimeout = void 0;
-		this.removeOpenListeners?.();
-		this.removeOpenListeners = void 0;
-		this.removeHoverListener?.();
-		this.removeHoverListener = void 0;
-		if (this.isOpen()) this.popover?.hidePopover();
-	}
-	/** Whether the pointer is inside {@link getPopoverHoverArea}. */
-	isInHoverArea(event) {
-		if (!this.anchor || !this.popover) return false;
-		return isPointInPopoverHoverArea({
-			point: {
-				x: event.clientX,
-				y: event.clientY
-			},
-			anchorRect: this.anchor.getBoundingClientRect(),
-			popoverRect: this.popover.getBoundingClientRect()
-		});
-	}
-	/** Attaches the global listeners that only matter while the popover is open. */
-	attachOpenListeners() {
-		const navController = this.navController;
-		const removeListeners = [
-			listenToGlobal("resize", () => {
-				this.popover?.classList.toggle(anchoredPopoverRetryClass);
-				/** `nearest` does not scroll at all when the anchor is already fully visible. */
-				this.anchor?.scrollIntoView({
-					block: "nearest",
-					inline: "nearest"
-				});
-			}, { passive: true }),
-			listenToGlobal("scroll", () => {
-				this.popover?.classList.toggle(anchoredPopoverRetryClass);
-			}, {
-				/** Scroll events do not bubble, so this catches scrolling in any element. */
-				capture: true,
-				passive: true
-			}),
-			listenToPageActivation(false, (isPageActive) => {
-				if (!isPageActive) this.hide();
-			}),
-			navController?.listen(NavActivateEvent, (event) => {
-				const target = event.composedPath()[0];
-				if (target instanceof Element && isInputLikeElement(target)) return;
-				if (event.detail.success) {
-					this.options?.onNavSelect?.(event.detail.coords);
-					navController.currentNavEntry?.entry.focus(true);
-					event.stopImmediatePropagation();
-					event.preventDefault();
-				}
-			}),
-			listenToGlobal(
-				/**
-				* Not `mousedown`: iOS Safari only fires mouse events for taps on elements it
-				* considers clickable, so a tap on plain content would leave the popover open.
-				*/
-				"pointerdown",
-				(event) => {
-					const path = event.composedPath();
-					if (this.anchor && path.includes(this.anchor) || this.popover && path.includes(this.popover) || isMouseEventOnScrollbar(event)) return;
-					this.hide();
-				},
-				{ passive: true }
-			),
-			listenToGlobal("keydown", (event) => {
-				const keyCode = event.code;
-				if (keyCode === "Escape") this.hide();
-				else if (navController) {
-					const target = event.composedPath()[0];
-					if (target instanceof Element && isInputLikeElement(target)) return;
-					if (keyCode === "ArrowDown") {
-						event.stopImmediatePropagation();
-						event.preventDefault();
-						navController.navigate({
-							direction: NavDirection.Down,
-							allowWrapping: false
-						});
-					} else if (keyCode === "ArrowUp") {
-						event.stopImmediatePropagation();
-						event.preventDefault();
-						navController.navigate({
-							direction: NavDirection.Up,
-							allowWrapping: false
-						});
-					} else if (keyCode === "ArrowLeft") {
-						event.stopImmediatePropagation();
-						event.preventDefault();
-						navController.navigate({
-							direction: NavDirection.Left,
-							allowWrapping: false
-						});
-					} else if (keyCode === "ArrowRight") {
-						event.stopImmediatePropagation();
-						event.preventDefault();
-						navController.navigate({
-							direction: NavDirection.Right,
-							allowWrapping: false
-						});
-					} else if ((keyCode === "Enter" || keyCode === "Return" || keyCode === "Space") && navController.enterInto({ fallbackToActivate: true }).success) {
-						event.stopImmediatePropagation();
-						event.preventDefault();
-					}
-				}
-			})
-		].filter(check.isDefined);
-		return () => {
-			removeListeners.forEach((removeListener) => removeListener());
-		};
-	}
-};
-// ../vira/src/directives/tooltip.directive.ts
-var directiveName = "tooltip";
-/**
-* The directive class behind {@link tooltip}.
-*
-* @category Internal
-*/
-var TooltipDirective = class extends f$2 {
-	content;
-	allowMouseInteraction = false;
-	/** Only exists while the tooltip is shown. */
-	tooltipElement;
-	popoverManager = new PopoverManager();
-	constructor(partInfo) {
-		super(partInfo);
-		assertIsElementPartInfo(partInfo, directiveName);
-	}
-	/** Applies the latest directive arguments. */
-	update(partInfo, [content, options]) {
-		assertIsElementPartInfo(partInfo, directiveName);
-		const anchor = assertWrap.instanceOf(partInfo.element, HTMLElement);
-		this.content = content;
-		this.allowMouseInteraction = !!options?.allowMouseInteraction;
-		if (this.tooltipElement) {
-			this.tooltipElement.assignInputs({
-				anchor,
-				allowMouseInteraction: this.allowMouseInteraction
-			});
-			D(content, this.tooltipElement);
-		}
-		this.popoverManager.update(anchor, {
-			trigger: options?.trigger ?? PopoverTrigger.Hover,
-			delay: options?.delay,
-			timeout: options?.timeout,
-			closeOnAnchorLeave: !this.allowMouseInteraction,
-			getPopover: () => this.createTooltipElement(anchor)
-		});
-		return this.render(content, options);
-	}
-	/** Creates a new {@link ViraTooltip} after `anchor`, replacing any previous one. */
-	createTooltipElement(anchor) {
-		this.tooltipElement?.remove();
-		const tooltipElement = assertWrap.instanceOf(document.createElement(ViraTooltip.tagName), ViraTooltip);
-		this.tooltipElement = tooltipElement;
-		listenTo(tooltipElement, "toggle", () => {
-			if (!tooltipElement.matches(":popover-open")) {
-				tooltipElement.remove();
-				if (this.tooltipElement === tooltipElement) this.tooltipElement = void 0;
-			}
-		});
-		this.tooltipElement.assignInputs({
-			anchor,
-			allowMouseInteraction: this.allowMouseInteraction
-		});
-		this.tooltipElement.popover = "manual";
-		this.tooltipElement.role = "tooltip";
-		/**
-		* Keeps the tooltip rendered when the anchor is slotted into a named slot, where an
-		* unassigned sibling would not be rendered at all.
-		*/
-		this.tooltipElement.slot = anchor.slot;
-		/** Rendered into light DOM so that the anchor's shadow root styles the contents. */
-		D(this.content, this.tooltipElement);
-		anchor.after(this.tooltipElement);
-		return this.tooltipElement;
-	}
-	/** Renders nothing, this directive only attaches behavior to its element. */
-	render(content, options) {}
-	disconnected() {
-		this.popoverManager.close();
-	}
-	/** Re-opens a popover that `trigger` forces open. */
-	reconnected() {
-		this.popoverManager.applyForcedState();
-	}
-};
-/**
-* Shows a {@link ViraTooltip} with the given contents while the element that this directive is
-* attached to is hovered or focused, or as `options.trigger` describes. The tooltip is centered
-* above the element when it fits, otherwise it is aligned to the element's left or right edge, and
-* it flips below the element when there's no room above. The tooltip is inserted right after the
-* element, so styles from the element's shadow root apply to template contents.
-*
-* @category Popover
-* @category Directives
-* @example
-*
-* ```ts
-* import {html} from 'element-vir';
-* import {tooltip} from 'vira';
-*
-* html`
-*     <button ${tooltip('Mark as resolved')}>Resolve</button>
-* `;
-* ```
-*/
-var tooltip = e$5(TooltipDirective);
-// ../vira/src/styles/native-styles.ts
-/**
-* A chunk of CSS that succinctly removes all padding and margin from an element.
-*
-* @category Styles
-*/
-var noNativeSpacing = css`
-    padding: 0;
-    margin: 0;
-`;
-/**
-* A chunk of CSS that succinctly removes all default built-in form element styles. This is
-* particularly useful for `<button>` elements.
-*
-* @category Styles
-*/
-var noNativeFormStyles = css`
-    ${noNativeSpacing};
-    background: none;
-    border: none;
-    font: inherit;
-    line-height: inherit;
-    color: inherit;
-    text-transform: inherit;
-    text-decoration: inherit;
-    -webkit-tap-highlight-color: transparent;
-`;
 // ../../node_modules/lucide-static/dist/esm/icons/a-arrow-down.mjs
 /**
 * @license lucide-static v1.94.0 - ISC
@@ -83942,6 +82747,1348 @@ function createFocusStyles({ elementBorderSize = "1px", outlineGap = "2px", outl
         }
     `;
 }
+// ../../node_modules/colorparsley/src/colorparsley.js
+/** @preserve
+/////    CoLoR PaRsLeY  a simple set of color parsing thingies!
+/////           Beta 0.1.8   Revision date: June 04, 2022
+/////
+/////    Functions to parse color values and return array
+/////    Copyright (c) 2019-2022 by Andrew Somers. All Rights Reserved.
+/////    LICENSE: AGPL 3
+/////    CONTACT: Please use the ISSUES or DISCUSSIONS tab at:
+/////    https://github.com/Myndex/colorparsley/
+/////
+///////////////////////////////////////////////////////////////////////////////
+/////
+/////    IMPORT:
+/////    import { colorParsley } from 'colorparsley';
+/////
+/////    let rgbaArray = colorParsley('#abcdef');
+/////
+/////    Output as array:  [r,g,b,a,isValid,colorspace]
+/////    Example: [123,123,123,1.0,true,'sRGB']
+// */
+function colorParsley(colorIn) {
+	if (typeof colorIn === "string") return parseString(colorIn);
+	else if (typeof colorIn === "number") return [
+		(colorIn & 0xff0000) >> 16,
+		(colorIn & 65280) >> 8,
+		colorIn & 255,
+		1,
+		true,
+		"unknown"
+	];
+	else if (typeof colorIn === "object") {
+		if (Array.isArray(colorIn)) return colorIn;
+		else if (!isNaN(colorIn.r) || !isNaN(colorIn.red)) {
+			let objArray = [
+				0,
+				0,
+				0,
+				0,
+				false,
+				"unknown"
+			];
+			objArray[0] = colorIn.r ? colorIn.r : colorIn.red ? colorIn.red : false;
+			objArray[1] = colorIn.g ? colorIn.g : colorIn.green ? colorIn.green : false;
+			objArray[2] = colorIn.b ? colorIn.b : colorIn.blue ? colorIn.blue : false;
+			objArray[3] = colorIn.a ? colorIn.a : colorIn.alpha ? colorIn.alpha : 1;
+			objArray[4] = objArray[0] && objArray[1] && objArray[2] ? true : false;
+			objArray[5] = colorIn.space ? colorIn.space : colorIn.colorSpace ? colorIn.colorSpace : colorIn.colorspace ? colorIn.colorspace : "unknown";
+			return objArray;
+		}
+	}
+	console.log("colorParsley error: invalid input");
+	return [
+		0,
+		0,
+		0,
+		0,
+		false,
+		"inputError"
+	];
+}
+function parseString(colorString = "#abcdef") {
+	colorString = colorString.replace(/[^\w,.#%()\/ -]/g, "");
+	colorString = colorString.toLowerCase();
+	let isValid = false;
+	let retArray = [
+		0,
+		0,
+		0,
+		0,
+		isValid,
+		"sRGB"
+	];
+	if (colorString.match(/^(?:(?!rgb|l.h|hs|col|\d|#).{0,4})(?=[g-z])/)) {
+		let namedColors = {
+			gray0: "000000",
+			gray1: "111111",
+			gray2: "222222",
+			gray3: "333333",
+			gray4: "444444",
+			gray5: "555555",
+			gray6: "666666",
+			gray7: "777777",
+			gray8: "888888",
+			gray9: "999999",
+			graya: "aaaaaa",
+			grayb: "bbbbbb",
+			grayc: "cccccc",
+			grayd: "dddddd",
+			graye: "eeeeee",
+			grayf: "ffffff",
+			midgray: "a0a0a0",
+			grey0: "000000",
+			grey1: "111111",
+			grey2: "222222",
+			grey3: "333333",
+			grey4: "444444",
+			grey5: "555555",
+			grey6: "666666",
+			grey7: "777777",
+			grey8: "888888",
+			grey9: "999999",
+			greya: "aaaaaa",
+			greyb: "bbbbbb",
+			greyc: "cccccc",
+			greyd: "dddddd",
+			greye: "eeeeee",
+			greyf: "ffffff",
+			midgrey: "a0a0a0",
+			aliceblue: "f0f8ff",
+			antiquewhite: "faebd7",
+			aqua: "00ffff",
+			aquamarine: "7fffd4",
+			azure: "f0ffff",
+			beige: "f5f5dc",
+			bisque: "ffe4c4",
+			black: "000000",
+			blanchedalmond: "ffebcd",
+			blue: "0000ff",
+			blueviolet: "8a2be2",
+			brown: "a52a2a",
+			burlywood: "deb887",
+			cadetblue: "5f9ea0",
+			chartreuse: "7fff00",
+			chocolate: "d2691e",
+			coral: "ff7f50",
+			cornflowerblue: "6495ed",
+			cornsilk: "fff8dc",
+			crimson: "dc143c",
+			cyan: "00ffff",
+			darkblue: "00008b",
+			darkcyan: "008b8b",
+			darkgoldenrod: "b8860b",
+			darkgray: "a9a9a9",
+			darkgreen: "006400",
+			darkgrey: "a9a9a9",
+			darkkhaki: "bdb76b",
+			darkmagenta: "8b008b",
+			darkolivegreen: "556b2f",
+			darkorange: "ff8c00",
+			darkorchid: "9932cc",
+			darkred: "8b0000",
+			darksalmon: "e9967a",
+			darkseagreen: "8fbc8f",
+			darkslateblue: "483d8b",
+			darkslategray: "2f4f4f",
+			darkslategrey: "2f4f4f",
+			darkturquoise: "00ced1",
+			darkviolet: "9400d3",
+			deeppink: "ff1493",
+			deepskyblue: "00bfff",
+			dimgray: "696969",
+			dimgrey: "696969",
+			dodgerblue: "1e90ff",
+			firebrick: "b22222",
+			floralwhite: "fffaf0",
+			forestgreen: "228b22",
+			fuchsia: "ff00ff",
+			gainsboro: "dcdcdc",
+			ghostwhite: "f8f8ff",
+			gold: "ffd700",
+			goldenrod: "daa520",
+			gray: "808080",
+			green: "008000",
+			greenyellow: "adff2f",
+			grey: "808080",
+			honeydew: "f0fff0",
+			hotpink: "ff69b4",
+			indianred: "cd5c5c",
+			indigo: "4b0082",
+			ivory: "fffff0",
+			khaki: "f0e68c",
+			lavender: "e6e6fa",
+			lavenderblush: "fff0f5",
+			lawngreen: "7cfc00",
+			lemonchiffon: "fffacd",
+			lightblue: "add8e6",
+			lightcoral: "f08080",
+			lightcyan: "e0ffff",
+			lightgoldenrodyellow: "fafad2",
+			lightgray: "d3d3d3",
+			lightgreen: "90ee90",
+			lightgrey: "d3d3d3",
+			lightpink: "ffb6c1",
+			lightsalmon: "ffa07a",
+			lightseagreen: "20b2aa",
+			lightskyblue: "87cefa",
+			lightslategray: "778899",
+			lightslategrey: "778899",
+			lightsteelblue: "b0c4de",
+			lightyellow: "ffffe0",
+			lime: "00ff00",
+			limegreen: "32cd32",
+			linen: "faf0e6",
+			magenta: "ff00ff",
+			maroon: "800000",
+			mediumaquamarine: "66cdaa",
+			mediumblue: "0000cd",
+			mediumorchid: "ba55d3",
+			mediumpurple: "9370db",
+			mediumseagreen: "3cb371",
+			mediumslateblue: "7b68ee",
+			mediumspringgreen: "00fa9a",
+			mediumturquoise: "48d1cc",
+			mediumvioletred: "c71585",
+			midnightblue: "191970",
+			mintcream: "f5fffa",
+			mistyrose: "ffe4e1",
+			moccasin: "ffe4b5",
+			navajowhite: "ffdead",
+			navy: "000080",
+			oldlace: "fdf5e6",
+			olive: "808000",
+			olivedrab: "6b8e23",
+			orange: "ffa500",
+			orangered: "ff4500",
+			orchid: "da70d6",
+			palegoldenrod: "eee8aa",
+			palegreen: "98fb98",
+			paleturquoise: "afeeee",
+			palevioletred: "db7093",
+			papayawhip: "ffefd5",
+			peachpuff: "ffdab9",
+			peru: "cd853f",
+			pink: "ffc0cb",
+			plum: "dda0dd",
+			powderblue: "b0e0e6",
+			purple: "800080",
+			rebeccapurple: "663399",
+			red: "ff0000",
+			rosybrown: "bc8f8f",
+			royalblue: "4169e1",
+			saddlebrown: "8b4513",
+			salmon: "fa8072",
+			sandybrown: "f4a460",
+			seagreen: "2e8b57",
+			seashell: "fff5ee",
+			sienna: "a0522d",
+			silver: "c0c0c0",
+			skyblue: "87ceeb",
+			slateblue: "6a5acd",
+			slategray: "708090",
+			slategrey: "708090",
+			snow: "fffafa",
+			springgreen: "00ff7f",
+			steelblue: "4682b4",
+			tan: "d2b48c",
+			teal: "008080",
+			thistle: "d8bfd8",
+			tomato: "ff6347",
+			turquoise: "40e0d0",
+			violet: "ee82ee",
+			wheat: "f5deb3",
+			white: "ffffff",
+			whitesmoke: "f5f5f5",
+			yellow: "ffff00",
+			yellowgreen: "9acd32"
+		};
+		for (let key in namedColors) if (colorString == key) {
+			let hexRex = {
+				rex: /^([\da-f]{2})([\da-f]{2})([\da-f]{2})$/,
+				sprig: function(slices) {
+					for (let i = 0; i < 3; i++) retArray[i] = parseInt(slices[i + 1], 16);
+					retArray[3] = 1;
+					return true;
+				}
+			};
+			let hexProc = hexRex.rex.exec(namedColors[key]);
+			retArray[4] = isValid = hexRex.sprig(hexProc);
+			return retArray;
+		}
+	}
+	let colorRex = {
+		rex: /(?:^(?:#|0x|)(?:(?:([\da-f])([\da-f])([\da-f])([\da-f])?)(?!\S)|(?:([\da-f]{2})(?:([\da-f]{2})([\da-f]{2})([\da-f]{2})?)?))|(?:(?:^(?:rgba?|)\(? ?(?:(?:(?:(255|(?:25[0-4]|2[0-4]\d|1?\d{1,2})(?:\.\d{1,24})?)))(?:,[^\S]*$|(?:(?:, ?| )(255|(?:25[0-4]|2[0-4]\d|1?\d{1,2})(?:\.\d{1,24})?)(?:, ?| )(255|(?:25[0-4]|2[0-4]\d|1?\d{1,2})(?:\.\d{1,24})?)))|(100%|\d{1,2}(?:\.\d{1,24})?%)(?:,?[^\S]*$|(?:(?:, ?| )(?:(100%|\d{1,2}(?:\.\d{1,24})?%)(?:, ?| )(100%|\d{1,2}(?:\.\d{1,24})?%)))))|^(?:color\((srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65) (?:(100%|\d{1,2}(?:\.\d{1,24})?%|[0 ]\.\d{1,24}|[01])) (?:(100%|\d{1,2}(?:\.\d{1,24})?%|[0 ]\.\d{1,24}|[01])) (?:(100%|\d{1,2}(?:\.\d{1,24})?%|[0 ]\.\d{1,24}|[01])))|^(?:((?:r(?!gb)|c(?!olor)|[abd-qs-z])[a-z]{2,5})\( ?((?:\d{0,3}\.|)\d{1,24}%?)(?:, ?| )((?:\d{0,3}\.|)\d{1,24}%?)(?:, ?| )((?:\d{0,3}\.|)\d{1,24}%?))))(?:(?:,| \/| ) ?(?:(100%|\d{1,2}(?:\.\d{1,24})?%|[0 ]\.\d{1,24}|[01])))?(?:\)| |))[^\S]*$/,
+		parsley: function(slices) {
+			let slicePos = 0;
+			let sliceLast = 0;
+			let base = 10;
+			let divisor = 100;
+			let convertPct = 2.55;
+			let alpha = "1";
+			if (slices[23]) {
+				alpha = slices[23];
+				delete slices[23];
+			}
+			retArray[3] = alpha.match(/%/g) ? parseFloat(alpha) / divisor : parseFloat(alpha);
+			for (let k = 1; k < slices.length; k++) if (slices[k]) {
+				slicePos = slicePos ? slicePos : k;
+				sliceLast = k;
+			}
+			switch (sliceLast) {
+				case 4:
+					base = 16;
+					divisor = 15;
+					retArray[3] = parseInt(slices[sliceLast], base) / divisor;
+				case 3:
+					base = 16;
+					for (let i = 0; i < 3; i++) retArray[i] = parseInt(slices[slicePos + i] + slices[slicePos + i], base);
+					break;
+				case 5: base = 16;
+				case 9:
+					retArray[0] = retArray[1] = retArray[2] = base == 10 ? parseFloat(slices[sliceLast]) : parseInt(slices[sliceLast], base);
+					break;
+				case 12:
+					retArray[0] = retArray[1] = retArray[2] = parseFloat(slices[sliceLast]) * convertPct;
+					break;
+				case 8:
+					base = 16;
+					divisor = 255;
+					retArray[3] = parseInt(slices[8], base) / divisor;
+				case 7: base = 16;
+				case 11:
+					for (let i = 0; i < 3; i++) retArray[i] = base == 10 ? parseFloat(slices[slicePos + i]) : parseInt(slices[slicePos + i], base);
+					break;
+				case 14:
+					for (let i = 0; i < 3; i++) retArray[i] = parseFloat(slices[slicePos + i]) * convertPct;
+					break;
+				case 18:
+					retArray[5] = slices[15];
+					for (let i = 0; i < 3; i++) {
+						slicePos++;
+						retArray[i] = slices[slicePos].match(/%/g) ? parseFloat(slices[slicePos]) * 2.55 : parseFloat(slices[slicePos]) * 255;
+					}
+					break;
+				case 22:
+					retArray[5] = slices[slicePos];
+					for (let i = 0; i < 3; i++) {
+						slicePos++;
+						retArray[i] = slices[slicePos] ? slices[slicePos].match(/%/g) ? parseFloat(slices[slicePos]) / divisor : parseFloat(slices[slicePos]) : 0;
+					}
+					if (retArray[5].match(/^(?:hsla?|hwba?)/i)) {
+						let sat, light, white, black, hwbFact;
+						let hue = retArray[0] % 360;
+						if (hue < 0) hue += 360;
+						if (retArray[5].match(/^hsla?/i)) {
+							sat = retArray[1];
+							light = retArray[2];
+							white = 0;
+							hwbFact = 1;
+						} else if (retArray[5].match(/^hwba?/i)) {
+							white = retArray[1];
+							black = retArray[2];
+							if (white + black >= 1) {
+								retArray[0] = retArray[1] = retArray[2] = white / (white + black);
+								retArray[5] = "sRGB";
+								break;
+							}
+							sat = 1;
+							light = .5;
+							hwbFact = 1 - white - black;
+						}
+						function f(n) {
+							let k = (n + hue / 30) % 12;
+							let a = sat * Math.min(light, 1 - light);
+							return light - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+						}
+						retArray[0] = Math.round(255 * (f(0) * hwbFact + white));
+						retArray[1] = Math.round(255 * (f(8) * hwbFact + white));
+						retArray[2] = Math.round(255 * (f(4) * hwbFact + white));
+						retArray[5] = "sRGB";
+					}
+			}
+			return true;
+		}
+	};
+	let slicesProc = colorRex.rex.exec(colorString);
+	if (slicesProc) {
+		retArray[4] = isValid = colorRex.parsley(slicesProc);
+		return retArray;
+	} else {
+		isValid = false;
+		console.log("colorParsley error: unable to parse string");
+		return [
+			0,
+			0,
+			0,
+			0,
+			isValid,
+			"parsleyError"
+		];
+	}
+}
+// ../../node_modules/apca-w3/src/apca-w3.js
+/** @preserve
+/////    SAPC APCA - Advanced Perceptual Contrast Algorithm
+/////           Beta 0.1.9 W3 • contrast function only
+/////           DIST: W3 • Revision date: July 3, 2022
+/////    Function to parse color values and determine Lc contrast
+/////    Copyright © 2019-2022 by Andrew Somers. All Rights Reserved.
+/////    LICENSE: W3 LICENSE
+/////    CONTACT: Please use the ISSUES or DISCUSSIONS tab at:
+/////    https://github.com/Myndex/SAPC-APCA/
+/////
+///////////////////////////////////////////////////////////////////////////////
+/////
+/////    MINIMAL IMPORTS:
+/////      import { APCAcontrast, sRGBtoY, displayP3toY,
+/////               calcAPCA, fontLookupAPCA } from 'apca-w3';
+/////      import { colorParsley } from 'colorparsley';
+/////
+/////    FORWARD CONTRAST USAGE:
+/////      Lc = APCAcontrast( sRGBtoY( TEXTcolor ) , sRGBtoY( BACKGNDcolor ) );
+/////    Where the colors are sent as an rgba array [255,255,255,1]
+/////
+/////    Retrieving an array of font sizes for the contrast:
+/////      fontArray = fontLookupAPCA(Lc);
+/////
+/////    Live Demonstrator at https://www.myndex.com/APCA/
+// */
+var SA98G = {
+	mainTRC: 2.4,
+	get mainTRCencode() {
+		return 1 / this.mainTRC;
+	},
+	sRco: .2126729,
+	sGco: .7151522,
+	sBco: .072175,
+	normBG: .56,
+	normTXT: .57,
+	revTXT: .62,
+	revBG: .65,
+	blkThrs: .022,
+	blkClmp: 1.414,
+	scaleBoW: 1.14,
+	scaleWoB: 1.14,
+	loBoWoffset: .027,
+	loWoBoffset: .027,
+	deltaYmin: 5e-4,
+	loClip: .1,
+	mFactor: 1.9468554433171,
+	get mFactInv() {
+		return 1 / this.mFactor;
+	},
+	mOffsetIn: .0387393816571401,
+	mExpAdj: .283343396420869,
+	get mExp() {
+		return this.mExpAdj / this.blkClmp;
+	},
+	mOffsetOut: .312865795870758
+};
+function APCAcontrast(txtY, bgY, places = -1) {
+	const icp = [0, 1.1];
+	if (isNaN(txtY) || isNaN(bgY) || Math.min(txtY, bgY) < icp[0] || Math.max(txtY, bgY) > icp[1]) return 0;
+	let SAPC = 0;
+	let outputContrast = 0;
+	let polCat = "BoW";
+	txtY = txtY > SA98G.blkThrs ? txtY : txtY + Math.pow(SA98G.blkThrs - txtY, SA98G.blkClmp);
+	bgY = bgY > SA98G.blkThrs ? bgY : bgY + Math.pow(SA98G.blkThrs - bgY, SA98G.blkClmp);
+	if (Math.abs(bgY - txtY) < SA98G.deltaYmin) return 0;
+	if (bgY > txtY) {
+		SAPC = (Math.pow(bgY, SA98G.normBG) - Math.pow(txtY, SA98G.normTXT)) * SA98G.scaleBoW;
+		outputContrast = SAPC < SA98G.loClip ? 0 : SAPC - SA98G.loBoWoffset;
+	} else {
+		polCat = "WoB";
+		SAPC = (Math.pow(bgY, SA98G.revBG) - Math.pow(txtY, SA98G.revTXT)) * SA98G.scaleWoB;
+		outputContrast = SAPC > -SA98G.loClip ? 0 : SAPC + SA98G.loWoBoffset;
+	}
+	if (places < 0) return outputContrast * 100;
+	else if (places == 0) return Math.round(Math.abs(outputContrast) * 100) + "<sub>" + polCat + "</sub>";
+	else if (Number.isInteger(places)) return (outputContrast * 100).toFixed(places);
+	else return 0;
+}
+function calcAPCA(textColor, bgColor, places = -1, round = true) {
+	let bgClr = colorParsley(bgColor);
+	let txClr = colorParsley(textColor);
+	if (txClr[3] == "" || txClr[3] == 1 ? false : true) txClr = alphaBlend(txClr, bgClr, round);
+	return APCAcontrast(sRGBtoY(txClr), sRGBtoY(bgClr), places);
+}
+function fontLookupAPCA(contrast, places = 2) {
+	const fontMatrixAscend = [
+		[
+			"Lc",
+			100,
+			200,
+			300,
+			400,
+			500,
+			600,
+			700,
+			800,
+			900
+		],
+		[
+			0,
+			999,
+			999,
+			999,
+			999,
+			999,
+			999,
+			999,
+			999,
+			999
+		],
+		[
+			10,
+			999,
+			999,
+			999,
+			999,
+			999,
+			999,
+			999,
+			999,
+			999
+		],
+		[
+			15,
+			777,
+			777,
+			777,
+			777,
+			777,
+			777,
+			777,
+			777,
+			777
+		],
+		[
+			20,
+			777,
+			777,
+			777,
+			777,
+			777,
+			777,
+			777,
+			777,
+			777
+		],
+		[
+			25,
+			777,
+			777,
+			777,
+			120,
+			120,
+			108,
+			96,
+			96,
+			96
+		],
+		[
+			30,
+			777,
+			777,
+			120,
+			108,
+			108,
+			96,
+			72,
+			72,
+			72
+		],
+		[
+			35,
+			777,
+			120,
+			108,
+			96,
+			72,
+			60,
+			48,
+			48,
+			48
+		],
+		[
+			40,
+			120,
+			108,
+			96,
+			60,
+			48,
+			42,
+			32,
+			32,
+			32
+		],
+		[
+			45,
+			108,
+			96,
+			72,
+			42,
+			32,
+			28,
+			24,
+			24,
+			24
+		],
+		[
+			50,
+			96,
+			72,
+			60,
+			32,
+			28,
+			24,
+			21,
+			21,
+			21
+		],
+		[
+			55,
+			80,
+			60,
+			48,
+			28,
+			24,
+			21,
+			18,
+			18,
+			18
+		],
+		[
+			60,
+			72,
+			48,
+			42,
+			24,
+			21,
+			18,
+			16,
+			16,
+			18
+		],
+		[
+			65,
+			68,
+			46,
+			32,
+			21.75,
+			19,
+			17,
+			15,
+			16,
+			18
+		],
+		[
+			70,
+			64,
+			44,
+			28,
+			19.5,
+			18,
+			16,
+			14.5,
+			16,
+			18
+		],
+		[
+			75,
+			60,
+			42,
+			24,
+			18,
+			16,
+			15,
+			14,
+			16,
+			18
+		],
+		[
+			80,
+			56,
+			38.25,
+			23,
+			17.25,
+			15.81,
+			14.81,
+			14,
+			16,
+			18
+		],
+		[
+			85,
+			52,
+			34.5,
+			22,
+			16.5,
+			15.625,
+			14.625,
+			14,
+			16,
+			18
+		],
+		[
+			90,
+			48,
+			32,
+			21,
+			16,
+			15.5,
+			14.5,
+			14,
+			16,
+			18
+		],
+		[
+			95,
+			45,
+			28,
+			19.5,
+			15.5,
+			15,
+			14,
+			13.5,
+			16,
+			18
+		],
+		[
+			100,
+			42,
+			26.5,
+			18.5,
+			15,
+			14.5,
+			13.5,
+			13,
+			16,
+			18
+		],
+		[
+			105,
+			39,
+			25,
+			18,
+			14.5,
+			14,
+			13,
+			12,
+			16,
+			18
+		],
+		[
+			110,
+			36,
+			24,
+			18,
+			14,
+			13,
+			12,
+			11,
+			16,
+			18
+		],
+		[
+			115,
+			34.5,
+			22.5,
+			17.25,
+			12.5,
+			11.875,
+			11.25,
+			10.625,
+			14.5,
+			16.5
+		],
+		[
+			120,
+			33,
+			21,
+			16.5,
+			11,
+			10.75,
+			10.5,
+			10.25,
+			13,
+			15
+		],
+		[
+			125,
+			32,
+			20,
+			16,
+			10,
+			10,
+			10,
+			10,
+			12,
+			14
+		]
+	];
+	const fontDeltaAscend = [
+		[
+			"∆Lc",
+			100,
+			200,
+			300,
+			400,
+			500,
+			600,
+			700,
+			800,
+			900
+		],
+		[
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0
+		],
+		[
+			10,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0
+		],
+		[
+			15,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0
+		],
+		[
+			20,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0
+		],
+		[
+			25,
+			0,
+			0,
+			0,
+			12,
+			12,
+			12,
+			24,
+			24,
+			24
+		],
+		[
+			30,
+			0,
+			0,
+			12,
+			12,
+			36,
+			36,
+			24,
+			24,
+			24
+		],
+		[
+			35,
+			0,
+			12,
+			12,
+			36,
+			24,
+			18,
+			16,
+			16,
+			16
+		],
+		[
+			40,
+			12,
+			12,
+			24,
+			18,
+			16,
+			14,
+			8,
+			8,
+			8
+		],
+		[
+			45,
+			12,
+			24,
+			12,
+			10,
+			4,
+			4,
+			3,
+			3,
+			3
+		],
+		[
+			50,
+			16,
+			12,
+			12,
+			4,
+			4,
+			3,
+			3,
+			3,
+			3
+		],
+		[
+			55,
+			8,
+			12,
+			6,
+			4,
+			3,
+			3,
+			2,
+			2,
+			0
+		],
+		[
+			60,
+			4,
+			2,
+			10,
+			2.25,
+			2,
+			1,
+			1,
+			0,
+			0
+		],
+		[
+			65,
+			4,
+			2,
+			4,
+			2.25,
+			1,
+			1,
+			.5,
+			0,
+			0
+		],
+		[
+			70,
+			4,
+			2,
+			4,
+			1.5,
+			2,
+			1,
+			.5,
+			0,
+			0
+		],
+		[
+			75,
+			4,
+			3.75,
+			1,
+			.75,
+			.188,
+			.188,
+			0,
+			0,
+			0
+		],
+		[
+			80,
+			4,
+			3.75,
+			1,
+			.75,
+			.188,
+			.188,
+			0,
+			0,
+			0
+		],
+		[
+			85,
+			4,
+			2.5,
+			1,
+			.5,
+			.125,
+			.125,
+			0,
+			0,
+			0
+		],
+		[
+			90,
+			3,
+			4,
+			1.5,
+			.5,
+			.5,
+			.5,
+			.5,
+			0,
+			0
+		],
+		[
+			95,
+			3,
+			1.5,
+			1,
+			.5,
+			.5,
+			.5,
+			.5,
+			0,
+			0
+		],
+		[
+			100,
+			3,
+			1.5,
+			.5,
+			.5,
+			.5,
+			.5,
+			1,
+			0,
+			0
+		],
+		[
+			105,
+			3,
+			1,
+			0,
+			.5,
+			1,
+			1,
+			1,
+			0,
+			0
+		],
+		[
+			110,
+			1.5,
+			1.5,
+			.75,
+			1.5,
+			1.125,
+			.75,
+			.375,
+			1.5,
+			1.5
+		],
+		[
+			115,
+			1.5,
+			1.5,
+			.75,
+			1.5,
+			1.125,
+			.75,
+			.375,
+			1.5,
+			1.5
+		],
+		[
+			120,
+			1,
+			1,
+			.5,
+			1,
+			.75,
+			.5,
+			.25,
+			1,
+			1
+		],
+		[
+			125,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0,
+			0
+		]
+	];
+	const weightArrayLen = 10;
+	let returnArray = [
+		contrast.toFixed(places),
+		0,
+		0,
+		0,
+		0,
+		0,
+		0,
+		0,
+		0,
+		0
+	];
+	returnArray.length;
+	let tempFont = 777;
+	contrast = Math.abs(contrast);
+	const factor = .2;
+	const index = contrast == 0 ? 1 : contrast * factor | 0;
+	let w = 0;
+	let scoreAdj = (contrast - fontMatrixAscend[index][w]) * factor;
+	w++;
+	for (; w < weightArrayLen; w++) {
+		tempFont = fontMatrixAscend[index][w];
+		if (tempFont > 400) returnArray[w] = tempFont;
+		else if (contrast < 14.5) returnArray[w] = 999;
+		else if (contrast < 29.5) returnArray[w] = 777;
+		else tempFont > 24 ? returnArray[w] = Math.round(tempFont - fontDeltaAscend[index][w] * scoreAdj) : returnArray[w] = tempFont - (2 * fontDeltaAscend[index][w] * scoreAdj | 0) * .5;
+	}
+	return returnArray;
+}
+function sRGBtoY(rgb = [
+	0,
+	0,
+	0
+]) {
+	function simpleExp(chan) {
+		return Math.pow(chan / 255, SA98G.mainTRC);
+	}
+	return SA98G.sRco * simpleExp(rgb[0]) + SA98G.sGco * simpleExp(rgb[1]) + SA98G.sBco * simpleExp(rgb[2]);
+}
+function alphaBlend(rgbaFG = [
+	0,
+	0,
+	0,
+	1
+], rgbBG = [
+	0,
+	0,
+	0
+], round = true) {
+	rgbaFG[3] = Math.max(Math.min(rgbaFG[3], 1), 0);
+	let compBlend = 1 - rgbaFG[3];
+	let rgbOut = [
+		0,
+		0,
+		0,
+		1,
+		true
+	];
+	for (let i = 0; i < 3; i++) {
+		rgbOut[i] = rgbBG[i] * compBlend + rgbaFG[i] * rgbaFG[3];
+		if (round) rgbOut[i] = Math.min(Math.round(rgbOut[i]), 255);
+	}
+	return rgbOut;
+}
+// ../../node_modules/@electrovir/color/dist/data/contrast/contrast.js
+/**
+* All considered font weights in {@link FontWeight} mapped by their weight name.
+*
+* @category Internal
+*/
+var fontWeightByName = {
+	Thin: 100,
+	ExtraLight: 200,
+	Light: 300,
+	Normal: 400,
+	Medium: 500,
+	SemiBold: 600,
+	Bold: 700,
+	ExtraBold: 800,
+	Heavy: 900
+};
+mapObjectValues(fontWeightByName, (key) => key);
+Object.fromEntries(Object.entries(fontWeightByName).map(([key, value]) => {
+	return [value, key];
+}));
+/** Cache for contrast calculations to avoid redundant computation. */
+var contrastCache = /* @__PURE__ */ new Map();
+/**
+* Calculate contrast for the given color combination.
+*
+* @category Internal
+*/
+function calculateContrast({ background, foreground }) {
+	const cacheKey = `${foreground}|${background}`;
+	const cached = contrastCache.get(cacheKey);
+	if (cached) return cached;
+	const contrast = round$1(Number(calcAPCA(foreground, background)), { digits: 1 });
+	const result = {
+		contrast,
+		fontSizes: calculateFontSizes(contrast),
+		contrastLevel: determineContrastLevel(contrast)
+	};
+	contrastCache.set(cacheKey, result);
+	return result;
+}
+/**
+* Calculated needed font sizes for each font weight for the given color contrast.
+*
+* @category Internal
+*/
+function calculateFontSizes(contrast) {
+	const fontLookup = fontLookupAPCA(contrast).slice(1);
+	return arrayToObject(fontLookup, (value, index) => {
+		return {
+			key: (index + 1) * 100,
+			value
+		};
+	});
+}
+/**
+* Finds the color contrast level for the given contrast.
+*
+* @category Internal
+*/
+function determineContrastLevel(contrast) {
+	return assertWrap.isDefined(contrastLevels.find((threshold) => threshold.min <= Math.abs(contrast)));
+}
+/**
+* Names for each {@link ContrastLevel}.
+*
+* @category Internal
+*/
+var ContrastLevelName;
+(function(ContrastLevelName) {
+	ContrastLevelName["SmallBodyText"] = "small-body";
+	ContrastLevelName["BodyText"] = "body";
+	ContrastLevelName["NonBodyText"] = "non-body";
+	ContrastLevelName["Header"] = "header";
+	ContrastLevelName["Placeholder"] = "placeholder";
+	ContrastLevelName["Decoration"] = "decoration";
+	ContrastLevelName["Invisible"] = "invisible";
+})(ContrastLevelName || (ContrastLevelName = {}));
+/**
+* User-facing labels for {@link ContrastLevelName}.
+*
+* @category Internal
+*/
+var contrastLevelLabel = {
+	[ContrastLevelName.SmallBodyText]: "Small Text",
+	[ContrastLevelName.BodyText]: "Body Text",
+	[ContrastLevelName.NonBodyText]: "Non-body Text",
+	[ContrastLevelName.Header]: "Header",
+	[ContrastLevelName.Placeholder]: "Placeholder",
+	[ContrastLevelName.Decoration]: "Decoration",
+	[ContrastLevelName.Invisible]: "Invisible"
+};
+/**
+* All {@link ContrastLevelName} values in order from highest contrast to lowest.
+*
+* @category Internal
+*/
+var orderedContrastLevelNames = [
+	ContrastLevelName.SmallBodyText,
+	ContrastLevelName.BodyText,
+	ContrastLevelName.NonBodyText,
+	ContrastLevelName.Header,
+	ContrastLevelName.Placeholder,
+	ContrastLevelName.Decoration,
+	ContrastLevelName.Invisible
+];
+/**
+* All color contrast levels corresponding to APCA bronze guidelines.
+*
+* @category Internal
+*/
+var contrastLevels = [
+	{
+		min: 90,
+		name: ContrastLevelName.SmallBodyText,
+		description: "Perfect for all sizes of text, even small body text.",
+		apcaName: "small body text only",
+		apcaDescription: "Preferred level for fluent text and columns of body text with a font no smaller than 18px/weight 300 or 14px/weight 400 (normal), or non-body text with a font no smaller than 12px. Also a recommended minimum for extremely thin fonts with a minimum of 24px at weight 200. Lc 90 is a suggested maximum for very large and bold fonts (greater than 36px bold), and large areas of color."
+	},
+	{
+		min: 75,
+		name: ContrastLevelName.BodyText,
+		description: "Good for regular body text and anything larger.",
+		apcaName: "body text okay",
+		apcaDescription: "The minimum level for columns of body text with a font no smaller than 24px/300 weight, 18px/400, 16px/500 and 14px/700. This level may be used with non-body text with a font no smaller than 15px/400. Also, Lc 75 should be considered a minimum for larger for any larger text where readability is important."
+	},
+	{
+		min: 60,
+		name: ContrastLevelName.NonBodyText,
+		description: "Good for legible non-body text and anything larger.",
+		apcaName: "fluent text only",
+		apcaDescription: "The minimum level recommended for content text that is not body, column, or block text. In other words, text you want people to read. The minimums: no smaller than 48px/200, 36px/300, 24px normal weight (400), 21px/500, 18px/600, 16px/700 (bold). These values based on the reference font Helvetica. To use these sizes as body text, add Lc 15 to the minimum contrast."
+	},
+	{
+		min: 45,
+		name: ContrastLevelName.Header,
+		description: "Okay for large or headline text.",
+		apcaName: "large & sub-fluent text",
+		apcaDescription: "The minimum for larger, heavier text (36px normal weight or 24px bold) such as headlines, and large text that should be fluently readable but is not body text. This is also the minimum for pictograms with fine details, or smaller outline icons, , no less than 4px in its smallest dimension."
+	},
+	{
+		min: 30,
+		name: ContrastLevelName.Placeholder,
+		description: "Okay for disabled or placeholder text, copyright lines, icons, or non-text elements.",
+		apcaName: "spot & non text only",
+		apcaDescription: "The absolute minimum for any text not listed above, which means non-content text considered as \"spot readable\". This includes placeholder text and disabled element text, and some non-content like a copyright bug. This is also the minimum for large/solid semantic & understandable non-text elements such as \"mostly solid\" icons or pictograms, no less than 10px in its smallest dimension."
+	},
+	{
+		min: 15,
+		name: ContrastLevelName.Decoration,
+		description: "Only okay for decorations like graphics, borders, dividers, etc. Do not use for any text.",
+		apcaName: "no text usage",
+		apcaDescription: "The absolute minimum for any non-text that needs to be discernible and differentiable, but does not apply to semantic non-text such as icons, and is no less than 15px in its smallest dimension. This may include dividers, and in some cases large buttons or thick focus visible outlines, but does not include fine details which have a higher minimum. Designers should treat anything below this level as invisible, as it will not be visible for many users. This minimum level should be avoided for any items important to the use, understanding, or interaction of the site."
+	},
+	{
+		min: 0,
+		name: ContrastLevelName.Invisible,
+		description: "Effectively invisible for users.",
+		apcaName: "invisible",
+		apcaDescription: "This should be treated as invisible."
+	}
+];
+arrayToObject(contrastLevels, (contrastLevel) => {
+	return {
+		key: contrastLevel.min,
+		value: contrastLevel
+	};
+});
+/**
+* A mapping of all color contrast levels mins to their contrast levels. Generated from
+* {@link contrastLevels}.
+*
+* @category Internal
+*/
+var contrastLevelNameMap = arrayToObject(contrastLevels, (contrastLevel) => {
+	return {
+		key: contrastLevel.name,
+		value: contrastLevel
+	};
+});
 // ../vira/src/styles/vira-color-theme-object.ts
 var sortedContrastLevelNames = [
 	"highest-contrast",
@@ -85986,6 +86133,19 @@ var ViraPopoverTrigger = defineViraElement()({
         `;
 	}
 });
+// ../../node_modules/@electrovir/color/dist/data/color-css.js
+/**
+* Creates foreground and background CSS code. The foreground color is applied to the CSS `color`
+* property and the background color is applied to the CSS `background-color` property.
+*
+* @category Color Theme
+*/
+function colorCss(color) {
+	return css`
+        color: ${color.foreground.value};
+        background-color: ${color.background.value};
+    `;
+}
 // ../vira/src/util/fuzzy-match.ts
 /**
 * Checks if every non-whitespace character of `search` appears in `text`, in order, ignoring case.
@@ -86078,13 +86238,18 @@ function canScroll(scrollArea, direction) {
 }
 /** Item positions relative to the top of `scrollArea`'s content. */
 function getItemBounds(scrollArea, items) {
-	const scrollAreaTop = scrollArea.getBoundingClientRect().top;
+	const scrollAreaRect = scrollArea.getBoundingClientRect();
+	/**
+	* Under CSS `zoom`, `getBoundingClientRect` is zoomed but `scrollTop` and `clientHeight` are
+	* not, so rects are scaled back to match them.
+	*/
+	const zoom = scrollArea.offsetHeight ? scrollAreaRect.height / scrollArea.offsetHeight : 1;
 	return items.map((item) => {
 		const rect = item.getBoundingClientRect();
-		const top = rect.top - scrollAreaTop + scrollArea.scrollTop;
+		const top = (rect.top - scrollAreaRect.top) / zoom + scrollArea.scrollTop;
 		return {
 			top,
-			bottom: top + rect.height
+			bottom: top + rect.height / zoom
 		};
 	});
 }
@@ -86174,6 +86339,10 @@ var ViraMenu = defineViraElement()({
                 background-color: ${viraFormCssVars["vira-form-background-color"].value};
                 border: 1px solid ${viraFormCssVars["vira-form-border-color"].value};
                 color: ${viraFormCssVars["vira-form-foreground-color"].value};
+                /** A menu opens inside its trigger, which would otherwise hand it the trigger's font. */
+                font-size: ${viraFormCssVars["vira-form-medium-text-size"].value};
+                font-weight: ${viraFontCssVars["vira-font-weight-normal"].value};
+                letter-spacing: normal;
                 ${viraShadows.menuShadow}
             }
 
@@ -86285,8 +86454,282 @@ var ViraMenu = defineViraElement()({
         `;
 	}
 });
+// ../vira/src/elements/vira-drawer.element.ts
+var globalEventsToCloseDrawerOn = [
+	"pagehide",
+	"pageshow",
+	"popstate"
+];
+/** Minimum downward drag distance (in pixels) required to close the drawer. */
+var dragCloseThreshold = 30;
+/**
+* A drawer element that slides up from the bottom of the page using the built-in `dialog` element.
+*
+* @category Elements
+*/
+var ViraDrawer = defineViraElement()({
+	tagName: "vira-drawer",
+	events: { drawerClose: defineElementEvent() },
+	state() {
+		return {
+			dialogElement: void 0,
+			contentElement: void 0,
+			previousOpenValue: void 0,
+			/** Cleans up all listeners that have been attached. */
+			cleanupListeners: void 0,
+			isDragging: false,
+			dragStartY: 0,
+			dragCurrentY: 0
+		};
+	},
+	cleanup({ state }) {
+		state.cleanupListeners?.();
+	},
+	hostClasses: {
+		"vira-drawer-dragging"({ state }) {
+			return state.isDragging;
+		},
+		"vira-drawer-no-content-padding"({ inputs }) {
+			return !!inputs.noContentPadding;
+		}
+	},
+	slotNames: ["vira-drawer-drawer-title"],
+	cssVars: {
+		"vira-drawer-backdrop-filter": "blur(3px)",
+		"vira-drawer-max-height": "80dvh"
+	},
+	styles({ cssVars, hostClasses }) {
+		return css`
+            :host {
+                display: contents;
+            }
+
+            ${hostClasses["vira-drawer-dragging"].selector} {
+                ${noUserSelect};
+            }
+
+            h1 {
+                ${noNativeSpacing};
+            }
+
+            dialog {
+                ${colorCss(viraTheme.colors[themeDefaultKey])}
+                border: none;
+                padding: 0;
+                overflow: hidden;
+                position: fixed;
+                inset: auto 0 0 0;
+                margin: 0;
+                width: 100%;
+                max-width: 100%;
+                max-height: ${cssVars["vira-drawer-max-height"].value};
+                border-radius: 16px 16px 0 0;
+                ${viraShadows.modal}
+                transition: transform ${viraAnimationDurations["vira-pretty-animation-duration"].value} ease;
+
+                &[open] {
+                    display: flex;
+                    flex-direction: column;
+                }
+
+                &::backdrop {
+                    background: ${viraFormCssVars["vira-form-modal-backdrop-color"].value};
+                    backdrop-filter: ${cssVars["vira-drawer-backdrop-filter"].value};
+                }
+
+                & .drawer-content-wrapper {
+                    overflow: hidden;
+                    display: flex;
+                    flex-direction: column;
+
+                    & .drag-handle-wrapper {
+                        display: flex;
+                        justify-content: center;
+                        padding: 8px 0 0;
+                        cursor: grab;
+                        touch-action: none;
+
+                        &:active {
+                            cursor: grabbing;
+                        }
+
+                        & .drag-handle {
+                            width: 36px;
+                            height: 4px;
+                            border-radius: 2px;
+                            background-color: ${viraFormCssVars["vira-form-secondary-body-foreground"].value};
+                            opacity: 0.5;
+                        }
+                    }
+
+                    & .header {
+                        padding: 6px 20px 12px;
+                        display: flex;
+                        gap: 16px;
+                        align-items: flex-start;
+
+                        & .header-text-wrapper {
+                            display: flex;
+                            flex-direction: column;
+                            gap: 4px;
+                            align-self: center;
+                            flex-grow: 1;
+                            overflow: hidden;
+
+                            & h1 {
+                                font-size: 18px;
+                            }
+                        }
+
+                        & button.close {
+                            ${noNativeFormStyles};
+                            flex-shrink: 0;
+                            cursor: pointer;
+                            padding: 4px;
+                            border-radius: ${viraFormCssVars["vira-form-radius"].value};
+
+                            &:hover {
+                                background-color: ${viraFormCssVars["vira-form-selection-hover-color"].value};
+                            }
+
+                            & ${ViraIcon} {
+                                display: flex;
+                            }
+                        }
+                    }
+
+                    & .body {
+                        padding: 0 20px 20px;
+                        overflow: auto;
+                        overscroll-behavior: contain;
+                    }
+                }
+            }
+
+            ${hostClasses["vira-drawer-no-content-padding"].selector} {
+                & dialog .drawer-content-wrapper .body {
+                    padding: 0;
+                }
+            }
+        `;
+	},
+	render({ inputs, state, updateState, events, dispatch, slotNames }) {
+		if (state.dialogElement && inputs.open !== state.dialogElement.open) {
+			if (inputs.open) state.dialogElement.showModal();
+			else state.dialogElement.close();
+		}
+		if (state.previousOpenValue !== inputs.open) {
+			state.cleanupListeners?.();
+			updateState({ previousOpenValue: inputs.open });
+			if (inputs.open) {
+				const removers = globalEventsToCloseDrawerOn.map((eventName) => {
+					return listenToGlobal(eventName, () => {
+						dispatch(new events.drawerClose({ detail: void 0 }));
+					});
+				});
+				updateState({ cleanupListeners() {
+					removers.forEach((remover) => remover());
+				} });
+			}
+		}
+		function close() {
+			if (inputs.open) {
+				state.cleanupListeners?.();
+				dispatch(new events.drawerClose({ detail: void 0 }));
+			}
+		}
+		if (state.dialogElement) {
+			if (state.isDragging) {
+				const dragOffset = Math.max(0, state.dragCurrentY - state.dragStartY);
+				state.dialogElement.style.transform = `translateY(${String(dragOffset)}px)`;
+				state.dialogElement.style.transition = "none";
+			} else {
+				state.dialogElement.style.transform = "";
+				state.dialogElement.style.transition = "";
+			}
+		}
+		return html`
+            <dialog
+                ${onDomCreated((element) => {
+			updateState({ dialogElement: assertWrap.instanceOf(element, HTMLDialogElement) });
+		})}
+                ${listen("close", () => {
+			close();
+		})}
+                ${listen("mousedown", (event) => {
+			if (state.contentElement && !event.composedPath().includes(state.contentElement) && !isMouseEventOnScrollbar(event)) close();
+		})}
+            >
+                <div
+                    class="drawer-content-wrapper"
+                    ${onDomCreated((element) => {
+			updateState({ contentElement: assertWrap.instanceOf(element, HTMLDivElement) });
+		})}
+                >
+                    <div
+                        class="drag-handle-wrapper"
+                        ${listen("dblclick", () => {
+			close();
+		})}
+                        ${listen("pointerdown", (event) => {
+			updateState({
+				isDragging: true,
+				dragStartY: event.clientY,
+				dragCurrentY: event.clientY
+			});
+			function handlePointerMove(moveEvent) {
+				updateState({ dragCurrentY: moveEvent.clientY });
+			}
+			function handlePointerUp(upEvent) {
+				const dragDistance = upEvent.clientY - state.dragStartY;
+				updateState({
+					isDragging: false,
+					dragStartY: 0,
+					dragCurrentY: 0
+				});
+				if (dragDistance > dragCloseThreshold) close();
+				listenerRemovers.forEach((remover) => remover());
+			}
+			const listenerRemovers = [listenToGlobal("pointermove", handlePointerMove), listenToGlobal("pointerup", handlePointerUp)];
+		})}
+                    >
+                        <div class="drag-handle"></div>
+                    </div>
+                    <div class="header">
+                        <div class="header-text-wrapper">
+                            <h1>
+                                <slot name=${slotNames["vira-drawer-drawer-title"]}>
+                                    ${inputs.drawerTitle}
+                                </slot>
+                            </h1>
+                        </div>
+                        <button
+                            class="close"
+                            aria-label="Close"
+                            ${listen("click", () => {
+			state.dialogElement?.close();
+		})}
+                        >
+                            <${ViraIcon.assign({ icon: internalLucideIcons.X24 })}></${ViraIcon}>
+                        </button>
+                    </div>
+                    ${inputs.open ? html`
+                              <div class="body">
+                                  <slot></slot>
+                              </div>
+                          ` : A}
+                </div>
+            </dialog>
+        `;
+	}
+});
 // ../vira/src/elements/vira-dropdown.element.ts
 var defaultTriggerIcon = createSizedIcon(internalLucideIcons.ChevronUp16, 24);
+function hasSlottedCustomContent({ host, slotName }) {
+	return Array.from(host.children).some((child) => {
+		return child.slot === slotName;
+	});
+}
 /**
 * A dropdown element that uses popover menus.
 *
@@ -86307,7 +86750,18 @@ var ViraDropdown = defineViraElement()({
 			return !!inputs.isReadonly;
 		}
 	},
+	/**
+	* While an element is in `vira-dropdown-custom-content`, the popover shows it instead of the
+	* options, and clicks inside it don't close the popover. Adding the element opens the popover,
+	* so it can be rendered from a `selectedValuesChange` listener to replace the options with
+	* something like a date picker. Removing it closes the popover. Escape and outside clicks still
+	* close the popover without removing it, so listen to `openChange` to remove it.
+	*/
+	slotNames: ["vira-dropdown-custom-content"],
 	testIds: [
+		"customContent",
+		"drawer",
+		"drawerSearchInput",
 		"hiddenOptionsHint",
 		"leadingIcon",
 		"placeholderOption",
@@ -86519,6 +86973,52 @@ var ViraDropdown = defineViraElement()({
                 overflow-wrap: anywhere;
             }
 
+            .custom-content {
+                box-sizing: border-box;
+                max-height: 100%;
+                overflow: auto;
+                border-radius: ${viraFormCssVars["vira-form-radius"].value};
+                background-color: ${viraFormCssVars["vira-form-background-color"].value};
+                border: 1px solid ${viraFormCssVars["vira-form-border-color"].value};
+                color: ${viraFormCssVars["vira-form-foreground-color"].value};
+                ${viraShadows.menuShadow}
+                outline: none;
+            }
+
+            ${ViraDrawer} {
+                font-size: ${viraFormCssVars["vira-form-mobile-text-size"].value};
+
+                & .custom-content,
+                & ${ViraMenu} {
+                    font-size: inherit;
+                    border: none;
+                    border-radius: 0;
+                    box-shadow: none;
+                    background-color: transparent;
+                }
+
+                & .drawer-search {
+                    ${colorCss(viraTheme.colors[themeDefaultKey])}
+                    position: sticky;
+                    /**
+                     * The drawer body has bottom padding, which sticky positioning measures from.
+                     * These negative offsets cover that padding so options don't show beneath.
+                     */
+                    bottom: -20px;
+                    margin-bottom: -20px;
+                    padding: 8px 0 20px;
+                }
+
+                & .drawer-search-input {
+                    ${noNativeFormStyles};
+                    box-sizing: border-box;
+                    width: 100%;
+                    padding: 8px 12px;
+                    border: 1px solid ${viraFormCssVars["vira-form-border-color"].value};
+                    border-radius: ${viraFormCssVars["vira-form-radius"].value};
+                }
+            }
+
             .using-placeholder {
                 opacity: 0.4;
             }
@@ -86543,7 +87043,10 @@ var ViraDropdown = defineViraElement()({
 	events: {
 		/** Emits all currently selected values. */
 		selectedValuesChange: defineElementEvent(),
-		/** `true` when the popover just opened, `false` when it just closed. */
+		/**
+		* `true` when the popover (or drawer, with `isMobileSize`) just opened, `false` when it
+		* just closed.
+		*/
 		openChange: defineElementEvent()
 	},
 	state() {
@@ -86564,10 +87067,54 @@ var ViraDropdown = defineViraElement()({
 			/** The text typed into the search input while the dropdown is open. */
 			searchText: "",
 			navController: void 0,
-			popoverManager: void 0
+			popoverManager: void 0,
+			/** Whether an element is assigned to the `vira-dropdown-custom-content` slot. */
+			hasCustomContent: false,
+			/** The last `hasCustomContent` value that was used to open or close the popover. */
+			lastAppliedHasCustomContent: false,
+			/** Stops watching the host for `vira-dropdown-custom-content` children. */
+			cleanupObserver: void 0
 		};
 	},
-	render({ state, inputs, dispatch, events, updateState, testIds, host }) {
+	init({ state, updateState, host, slotNames }) {
+		state.cleanupObserver?.();
+		function updateHasCustomContent() {
+			updateState({ hasCustomContent: hasSlottedCustomContent({
+				host,
+				slotName: slotNames["vira-dropdown-custom-content"]
+			}) });
+		}
+		/** The slot itself only renders while the popover is open, so `slotchange` can't be used. */
+		const observer = new MutationObserver(updateHasCustomContent);
+		observer.observe(host, {
+			childList: true,
+			attributes: true,
+			attributeFilter: ["slot"]
+		});
+		updateHasCustomContent();
+		updateState({ cleanupObserver() {
+			observer.disconnect();
+		} });
+	},
+	cleanup({ state, updateState }) {
+		state.cleanupObserver?.();
+		updateState({ cleanupObserver: void 0 });
+	},
+	render({ state, inputs, dispatch, events, updateState, testIds, host, slotNames }) {
+		function setDrawerOpen(isOpen) {
+			if (state.isOpen === isOpen) return;
+			updateState({
+				isOpen,
+				searchText: ""
+			});
+			dispatch(new events.openChange({ detail: isOpen }));
+		}
+		if ((inputs.isMobileSize || state.popoverManager) && state.lastAppliedHasCustomContent !== state.hasCustomContent) {
+			updateState({ lastAppliedHasCustomContent: state.hasCustomContent });
+			if (inputs.isMobileSize) setDrawerOpen(state.hasCustomContent);
+			else if (state.hasCustomContent) state.popoverManager?.show();
+			else state.popoverManager?.hide();
+		}
 		const flatOptions = inputs.options.flatMap((entry) => {
 			return isViraDropdownOptionGroup(entry) ? entry.options : [entry];
 		});
@@ -86701,12 +87248,34 @@ var ViraDropdown = defineViraElement()({
 			}), state.navController);
 		}
 		const isMenuShown = state.isOpen && (!!filteredFlatOptions.length || !!inputs.noOptionsText);
+		/** The drawer only has a default slot, so its contents must not be assigned to another. */
+		const popoverSlotName = inputs.isMobileSize ? void 0 : ViraPopoverTrigger.slotNames["vira-popover-trigger-popover"];
+		const customContentTemplate = html`
+            <div
+                class="custom-content"
+                slot=${o$1(popoverSlotName)}
+                ${attributes({ [popoverSkipNavAttribute]: true })}
+                tabindex="-1"
+                ${testId(testIds.customContent)}
+                ${onDomCreated((element) => {
+			/**
+			* Showing this removes the focused menu item, which drops focus to the body and
+			* leaves keyboard users outside the popover.
+			*/
+			requestAnimationFrame(() => {
+				if (element instanceof HTMLElement && !element.matches(":focus-within") && (host.matches(":focus-within") || document.activeElement === document.body)) element.focus();
+			});
+		})}
+            >
+                <slot name=${slotNames["vira-dropdown-custom-content"]}></slot>
+            </div>
+        `;
 		const menuTemplate = html`
             <${ViraMenu.assign({
 			cornerStyle: ViraMenuCornerStyle.Round,
 			hoverScrollSpeed: inputs.menuHoverScrollSpeed
 		})}
-                slot=${ViraPopoverTrigger.slotNames["vira-popover-trigger-popover"]}
+                slot=${o$1(popoverSlotName)}
                 ${listen("mousedown", (event) => {
 			updateState({ pressedMenuItem: findEventMenuItem(event) });
 		})}
@@ -86759,7 +87328,8 @@ var ViraDropdown = defineViraElement()({
 		const triggerTemplate = html`
             <${ViraPopoverTrigger.assign({
 			...inputs,
-			keepOpenAfterInteraction: inputs.isMultiSelect,
+			keepOpenAfterInteraction: inputs.isMultiSelect || state.hasCustomContent,
+			...inputs.isMobileSize ? { trigger: false } : {},
 			focusOnClose: true,
 			popoverOffset: {
 				vertical: -1,
@@ -86783,7 +87353,7 @@ var ViraDropdown = defineViraElement()({
                 ${listen("keydown", (event) => {
 			const searchInput = findSearchInput();
 			const isSearchKey = event.key === "Backspace" || event.key.length === 1 && event.key !== " " && !event.ctrlKey && !event.metaKey && !event.altKey;
-			if (!searchInput || !isSearchKey) return;
+			if (!searchInput || !isSearchKey || state.hasCustomContent) return;
 			if (!state.isOpen) clearSearch(searchInput);
 			/**
 			* Focusing during keydown makes the browser type the pressed key into the
@@ -86791,6 +87361,9 @@ var ViraDropdown = defineViraElement()({
 			*/
 			searchInput.focus();
 			state.popoverManager?.show();
+		})}
+                ${listen("click", () => {
+			if (inputs.isMobileSize && !inputs.isDisabled) setDrawerOpen(true);
 		})}
                 ${listen("mouseup", () => {
 			if (state.shouldSelectOnMouseUp) updateState({ shouldSelectOnMouseUp: false });
@@ -86808,7 +87381,7 @@ var ViraDropdown = defineViraElement()({
 		})}
                 >
                     ${leadingIconTemplate}
-                    ${inputs.isSearchable ? html`
+                    ${inputs.isSearchable && !inputs.isMobileSize ? html`
                               ${state.isOpen ? A : prefixTemplate}
                               <input
                                   class="search-input"
@@ -86872,8 +87445,53 @@ var ViraDropdown = defineViraElement()({
                         ></${ViraIcon}>
                     </span>
                 </div>
-                ${isMenuShown ? menuTemplate : A}
+                ${inputs.isMobileSize ? A : state.isOpen && state.hasCustomContent ? customContentTemplate : isMenuShown ? menuTemplate : A}
             </${ViraPopoverTrigger}>
+            ${inputs.isMobileSize ? html`
+                      <${ViraDrawer.assign({
+			open: state.isOpen,
+			drawerTitle: check.isString(inputs.label) && inputs.label || inputs.placeholder || ""
+		})}
+                          ${testId(testIds.drawer)}
+                          ${listen(ViraDrawer.events.drawerClose, () => {
+			setDrawerOpen(false);
+		})}
+                          ${listen(ViraMenuItem.events.activate, async () => {
+			if (inputs.isMultiSelect) return;
+			/**
+			* A `selectedValuesChange` listener can respond by adding custom
+			* content, which must keep the drawer open. That content only arrives
+			* after the listener's own render.
+			*/
+			await wait({ milliseconds: 0 });
+			if (!hasSlottedCustomContent({
+				host,
+				slotName: slotNames["vira-dropdown-custom-content"]
+			})) setDrawerOpen(false);
+		})}
+                      >
+                          ${state.isOpen && state.hasCustomContent ? customContentTemplate : html`
+                                    ${isMenuShown ? menuTemplate : A}
+                                    ${inputs.isSearchable ? html`
+                                              <div class="drawer-search">
+                                                  <input
+                                                      class="drawer-search-input"
+                                                      type="search"
+                                                      autocomplete="off"
+                                                      spellcheck="false"
+                                                      placeholder="Search"
+                                                      aria-label="Search"
+                                                      ${testId(testIds.drawerSearchInput)}
+                                                      .value=${state.searchText}
+                                                      ${listen("input", (event) => {
+			updateState({ searchText: extractEventTarget(event, HTMLInputElement).value });
+		})}
+                                                  />
+                                              </div>
+                                          ` : A}
+                                `}
+                      </${ViraDrawer}>
+                  ` : A}
         `;
 		const contentTemplate = inputs.isReadonly ? html`
                   <span class="readonly-value">${selectionTemplate}</span>
@@ -87146,6 +87764,14 @@ var ViraMenuTrigger = defineViraElement()({
         ${ViraPopoverTrigger} {
             width: 100%;
         }
+
+        ${ViraDrawer} ${ViraMenu} {
+            font-size: ${viraFormCssVars["vira-form-mobile-text-size"].value};
+            border: none;
+            border-radius: 0;
+            box-shadow: none;
+            background-color: transparent;
+        }
     `,
 	events: { 
 	/** `true` when the popover just opened, `false` when it just closed. */
@@ -87157,8 +87783,16 @@ openChange: defineElementEvent() },
 		};
 	},
 	render({ inputs, state, updateState, dispatch, events, slotNames }) {
+		function setDrawerOpen(isOpen) {
+			if (state.isOpen === isOpen) return;
+			updateState({ isOpen });
+			dispatch(new events.openChange({ detail: isOpen }));
+		}
 		return html`
-            <${ViraPopoverTrigger.assign({ ...inputs })}
+            <${ViraPopoverTrigger.assign({
+			...inputs,
+			...inputs.isMobileSize ? { trigger: false } : {}
+		})}
                 class=${e$4({ open: state.isOpen })}
                 ${listen(ViraPopoverTrigger.events.init, (event) => {
 			updateState({ navController: event.detail.navController });
@@ -87167,12 +87801,15 @@ openChange: defineElementEvent() },
 			if (state.isOpen !== event.detail) dispatch(new events.openChange({ detail: event.detail }));
 			updateState({ isOpen: event.detail });
 		})}
+                ${listen("click", () => {
+			if (inputs.isMobileSize && !inputs.isDisabled) setDrawerOpen(true);
+		})}
             >
                 <slot
                     name=${slotNames["vira-menu-trigger-trigger"]}
                     slot=${ViraPopoverTrigger.slotNames["vira-popover-trigger-trigger"]}
                 ></slot>
-                ${state.navController && state.isOpen ? html`
+                ${state.navController && state.isOpen && !inputs.isMobileSize ? html`
                           <${ViraMenu.assign({
 			cornerStyle: inputs.menuCornerStyle || ViraMenuCornerStyle.Round,
 			hoverScrollSpeed: inputs.menuHoverScrollSpeed
@@ -87183,6 +87820,28 @@ openChange: defineElementEvent() },
                           </${ViraMenu}>
                       ` : A}
             </${ViraPopoverTrigger}>
+            ${inputs.isMobileSize ? html`
+                      <${ViraDrawer.assign({
+			open: state.isOpen,
+			drawerTitle: inputs.drawerTitle || ""
+		})}
+                          ${listen(ViraDrawer.events.drawerClose, () => {
+			setDrawerOpen(false);
+		})}
+                          ${listen(ViraMenuItem.events.activate, () => {
+			if (!inputs.keepOpenAfterInteraction) setDrawerOpen(false);
+		})}
+                      >
+                          ${state.navController && state.isOpen ? html`
+                                    <${ViraMenu.assign({
+			cornerStyle: ViraMenuCornerStyle.Square,
+			hoverScrollSpeed: inputs.menuHoverScrollSpeed
+		})}>
+                                        <slot></slot>
+                                    </${ViraMenu}>
+                                ` : A}
+                      </${ViraDrawer}>
+                  ` : A}
         `;
 	}
 });
@@ -87634,9 +88293,12 @@ var ViraButton = defineViraElement()({
                 white-space: nowrap;
             }
 
-            button ${ViraIcon} + .text-template,
-            button .text-template + ${ViraIcon} {
+            button ${ViraIcon} + .text-template {
                 margin-left: 8px;
+            }
+
+            button .text-template + ${ViraIcon} {
+                margin-left: 4px;
             }
 
             ${ViraIcon} {
@@ -89154,275 +89816,6 @@ randomId: randomString(32) };
                 </label>
             `;
 		else return inputTemplate;
-	}
-});
-// ../vira/src/elements/vira-drawer.element.ts
-var globalEventsToCloseDrawerOn = [
-	"pagehide",
-	"pageshow",
-	"popstate"
-];
-/** Minimum downward drag distance (in pixels) required to close the drawer. */
-var dragCloseThreshold = 30;
-/**
-* A drawer element that slides up from the bottom of the page using the built-in `dialog` element.
-*
-* @category Elements
-*/
-var ViraDrawer = defineViraElement()({
-	tagName: "vira-drawer",
-	events: { drawerClose: defineElementEvent() },
-	state() {
-		return {
-			dialogElement: void 0,
-			contentElement: void 0,
-			previousOpenValue: void 0,
-			/** Cleans up all listeners that have been attached. */
-			cleanupListeners: void 0,
-			isDragging: false,
-			dragStartY: 0,
-			dragCurrentY: 0
-		};
-	},
-	cleanup({ state }) {
-		state.cleanupListeners?.();
-	},
-	hostClasses: {
-		"vira-drawer-dragging"({ state }) {
-			return state.isDragging;
-		},
-		"vira-drawer-no-content-padding"({ inputs }) {
-			return !!inputs.noContentPadding;
-		}
-	},
-	slotNames: ["vira-drawer-drawer-title"],
-	cssVars: {
-		"vira-drawer-backdrop-filter": "blur(3px)",
-		"vira-drawer-max-height": "80dvh"
-	},
-	styles({ cssVars, hostClasses }) {
-		return css`
-            :host {
-                display: contents;
-            }
-
-            ${hostClasses["vira-drawer-dragging"].selector} {
-                ${noUserSelect};
-            }
-
-            h1 {
-                ${noNativeSpacing};
-            }
-
-            dialog {
-                ${colorCss(viraTheme.colors[themeDefaultKey])}
-                border: none;
-                padding: 0;
-                overflow: hidden;
-                position: fixed;
-                inset: auto 0 0 0;
-                margin: 0;
-                width: 100%;
-                max-width: 100%;
-                max-height: ${cssVars["vira-drawer-max-height"].value};
-                border-radius: 16px 16px 0 0;
-                ${viraShadows.modal}
-                transition: transform ${viraAnimationDurations["vira-pretty-animation-duration"].value} ease;
-
-                &[open] {
-                    display: flex;
-                    flex-direction: column;
-                }
-
-                &::backdrop {
-                    background: ${viraFormCssVars["vira-form-modal-backdrop-color"].value};
-                    backdrop-filter: ${cssVars["vira-drawer-backdrop-filter"].value};
-                }
-
-                & .drawer-content-wrapper {
-                    overflow: hidden;
-                    display: flex;
-                    flex-direction: column;
-
-                    & .drag-handle-wrapper {
-                        display: flex;
-                        justify-content: center;
-                        padding: 8px 0 0;
-                        cursor: grab;
-                        touch-action: none;
-
-                        &:active {
-                            cursor: grabbing;
-                        }
-
-                        & .drag-handle {
-                            width: 36px;
-                            height: 4px;
-                            border-radius: 2px;
-                            background-color: ${viraFormCssVars["vira-form-secondary-body-foreground"].value};
-                            opacity: 0.5;
-                        }
-                    }
-
-                    & .header {
-                        padding: 6px 20px 12px;
-                        display: flex;
-                        gap: 16px;
-                        align-items: flex-start;
-
-                        & .header-text-wrapper {
-                            display: flex;
-                            flex-direction: column;
-                            gap: 4px;
-                            align-self: center;
-                            flex-grow: 1;
-                            overflow: hidden;
-
-                            & h1 {
-                                font-size: 18px;
-                            }
-                        }
-
-                        & button.close {
-                            ${noNativeFormStyles};
-                            flex-shrink: 0;
-                            cursor: pointer;
-                            padding: 4px;
-                            border-radius: ${viraFormCssVars["vira-form-radius"].value};
-
-                            &:hover {
-                                background-color: ${viraFormCssVars["vira-form-selection-hover-color"].value};
-                            }
-
-                            & ${ViraIcon} {
-                                display: flex;
-                            }
-                        }
-                    }
-
-                    & .body {
-                        padding: 0 20px 20px;
-                        overflow: auto;
-                        overscroll-behavior: contain;
-                    }
-                }
-            }
-
-            ${hostClasses["vira-drawer-no-content-padding"].selector} {
-                & dialog .drawer-content-wrapper .body {
-                    padding: 0;
-                }
-            }
-        `;
-	},
-	render({ inputs, state, updateState, events, dispatch, slotNames }) {
-		if (state.dialogElement && inputs.open !== state.dialogElement.open) {
-			if (inputs.open) state.dialogElement.showModal();
-			else state.dialogElement.close();
-		}
-		if (state.previousOpenValue !== inputs.open) {
-			state.cleanupListeners?.();
-			updateState({ previousOpenValue: inputs.open });
-			if (inputs.open) {
-				const removers = globalEventsToCloseDrawerOn.map((eventName) => {
-					return listenToGlobal(eventName, () => {
-						dispatch(new events.drawerClose({ detail: void 0 }));
-					});
-				});
-				updateState({ cleanupListeners() {
-					removers.forEach((remover) => remover());
-				} });
-			}
-		}
-		function close() {
-			if (inputs.open) {
-				state.cleanupListeners?.();
-				dispatch(new events.drawerClose({ detail: void 0 }));
-			}
-		}
-		if (state.dialogElement) {
-			if (state.isDragging) {
-				const dragOffset = Math.max(0, state.dragCurrentY - state.dragStartY);
-				state.dialogElement.style.transform = `translateY(${String(dragOffset)}px)`;
-				state.dialogElement.style.transition = "none";
-			} else {
-				state.dialogElement.style.transform = "";
-				state.dialogElement.style.transition = "";
-			}
-		}
-		return html`
-            <dialog
-                ${onDomCreated((element) => {
-			updateState({ dialogElement: assertWrap.instanceOf(element, HTMLDialogElement) });
-		})}
-                ${listen("close", () => {
-			close();
-		})}
-                ${listen("mousedown", (event) => {
-			if (state.contentElement && !event.composedPath().includes(state.contentElement) && !isMouseEventOnScrollbar(event)) close();
-		})}
-            >
-                <div
-                    class="drawer-content-wrapper"
-                    ${onDomCreated((element) => {
-			updateState({ contentElement: assertWrap.instanceOf(element, HTMLDivElement) });
-		})}
-                >
-                    <div
-                        class="drag-handle-wrapper"
-                        ${listen("dblclick", () => {
-			close();
-		})}
-                        ${listen("pointerdown", (event) => {
-			updateState({
-				isDragging: true,
-				dragStartY: event.clientY,
-				dragCurrentY: event.clientY
-			});
-			function handlePointerMove(moveEvent) {
-				updateState({ dragCurrentY: moveEvent.clientY });
-			}
-			function handlePointerUp(upEvent) {
-				const dragDistance = upEvent.clientY - state.dragStartY;
-				updateState({
-					isDragging: false,
-					dragStartY: 0,
-					dragCurrentY: 0
-				});
-				if (dragDistance > dragCloseThreshold) close();
-				listenerRemovers.forEach((remover) => remover());
-			}
-			const listenerRemovers = [listenToGlobal("pointermove", handlePointerMove), listenToGlobal("pointerup", handlePointerUp)];
-		})}
-                    >
-                        <div class="drag-handle"></div>
-                    </div>
-                    <div class="header">
-                        <div class="header-text-wrapper">
-                            <h1>
-                                <slot name=${slotNames["vira-drawer-drawer-title"]}>
-                                    ${inputs.drawerTitle}
-                                </slot>
-                            </h1>
-                        </div>
-                        <button
-                            class="close"
-                            aria-label="Close"
-                            ${listen("click", () => {
-			state.dialogElement?.close();
-		})}
-                        >
-                            <${ViraIcon.assign({ icon: internalLucideIcons.X24 })}></${ViraIcon}>
-                        </button>
-                    </div>
-                    ${inputs.open ? html`
-                              <div class="body">
-                                  <slot></slot>
-                              </div>
-                          ` : A}
-                </div>
-            </dialog>
-        `;
 	}
 });
 // ../vira/src/elements/vira-error.element.ts
@@ -91967,7 +92360,6 @@ cleanupListeners: void 0 };
 		return css`
             :host {
                 display: inline;
-                text-decoration: underline;
             }
 
             a {
@@ -91990,6 +92382,8 @@ cleanupListeners: void 0 };
             }
 
             ${hostClasses["vira-link-link-styles"].selector} {
+                text-decoration: underline;
+
                 &:hover a,
                 & a:hover {
                     color: ${viraTheme.colors["vira-blue-foreground-non-body"].foreground.value};
@@ -98820,6 +99214,13 @@ var examples$4 = [
 		inputs: { isDisabled: true }
 	},
 	{
+		title: "mobile size",
+		inputs: {
+			isMobileSize: true,
+			drawerTitle: "Actions"
+		}
+	},
+	{
 		title: "inside focus",
 		inputs: { useInsideFocus: true }
 	},
@@ -99423,6 +99824,16 @@ var viraTooltipBookPage = defineBookPage({
 				return html`
                     <${ViraButton.assign({ text: "Details" })}
                         ${tooltip("A long tooltip wraps once it reaches its max width so that it does not stretch across the whole page.")}
+                    ></${ViraButton}>
+                `;
+			}
+		});
+		defineExample({
+			title: "horizontal",
+			render() {
+				return html`
+                    <${ViraButton.assign({ text: "Beside" })}
+                        ${tooltip("Shown to the right, or to the left when the right is full.", { horizontal: true })}
                     ></${ViraButton}>
                 `;
 			}
@@ -101281,6 +101692,29 @@ var examples$1 = [
 		}
 	},
 	{
+		title: "mobile size",
+		inputs: {
+			isMobileSize: true,
+			label: "Fruit"
+		}
+	},
+	{
+		title: "mobile size searchable",
+		inputs: {
+			isMobileSize: true,
+			isSearchable: true,
+			options: manyDropdownOptions,
+			noOptionsText: "No matches"
+		}
+	},
+	{
+		title: "mobile size multi select",
+		inputs: {
+			isMobileSize: true,
+			isMultiSelect: true
+		}
+	},
+	{
 		title: "raw",
 		inputs: {
 			isRaw: true,
@@ -101452,6 +101886,103 @@ var viraDropdownPage = defineBookPage({
 					return example.isInContainer ? html`
                               <div class="container">${dropdownTemplate}</div>
                           ` : dropdownTemplate;
+				}
+			});
+		});
+		[false, true].forEach((isMobileSize) => {
+			defineExample({
+				title: isMobileSize ? "mobile size custom content" : "custom content",
+				state() {
+					return {
+						selectedDays: 7,
+						draftDays: void 0
+					};
+				},
+				styles: css`
+                    .custom-days {
+                        display: flex;
+                        flex-direction: column;
+                        gap: 8px;
+                        padding: 12px;
+                    }
+
+                    .custom-days-actions {
+                        display: flex;
+                        justify-content: flex-end;
+                        gap: 8px;
+                    }
+                `,
+				render({ state, updateState }) {
+					const presetDays = [
+						7,
+						30,
+						90
+					];
+					const draftDayCount = Number(state.draftDays);
+					const isDraftValid = Number.isInteger(draftDayCount) && draftDayCount > 0;
+					return html`
+                        <${ViraDropdown.assign({
+						options: [...presetDays.map((days) => {
+							return {
+								label: `Last ${days} days`,
+								value: String(days)
+							};
+						}), {
+							label: "Custom…",
+							value: "custom"
+						}],
+						selected: presetDays.includes(state.selectedDays) ? [String(state.selectedDays)] : ["custom"],
+						isMobileSize,
+						selectionLabel: presetDays.includes(state.selectedDays) ? void 0 : `Last ${state.selectedDays} days`
+					})}
+                            ${listen(ViraDropdown.events.selectedValuesChange, ({ detail: [value] }) => {
+						if (value === "custom") updateState({ draftDays: String(state.selectedDays) });
+						else if (value) updateState({ selectedDays: Number(value) });
+					})}
+                            ${listen(ViraDropdown.events.openChange, ({ detail: isOpen }) => {
+						if (!isOpen) updateState({ draftDays: void 0 });
+					})}
+                        >
+                            ${renderIf(state.draftDays != void 0, html`
+                                    <div
+                                        class="custom-days"
+                                        slot=${ViraDropdown.slotNames["vira-dropdown-custom-content"]}
+                                    >
+                                        <${ViraInput.assign({
+						label: "Number of days",
+						value: state.draftDays || "",
+						hasError: !isDraftValid
+					})}
+                                            ${listen(ViraInput.events.valueChange, ({ detail }) => {
+						updateState({ draftDays: detail });
+					})}
+                                        ></${ViraInput}>
+                                        <div class="custom-days-actions">
+                                            <${ViraButton.assign({
+						text: "Cancel",
+						buttonSize: ViraSize.Small
+					})}
+                                                ${listen("click", () => {
+						updateState({ draftDays: void 0 });
+					})}
+                                            ></${ViraButton}>
+                                            <${ViraButton.assign({
+						text: "Apply",
+						buttonSize: ViraSize.Small,
+						isDisabled: !isDraftValid
+					})}
+                                                ${listen("click", () => {
+						if (isDraftValid) updateState({
+							selectedDays: draftDayCount,
+							draftDays: void 0
+						});
+					})}
+                                            ></${ViraButton}>
+                                        </div>
+                                    </div>
+                                `)}
+                        </${ViraDropdown}>
+                    `;
 				}
 			});
 		});
